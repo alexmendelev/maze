@@ -1,14 +1,13 @@
 import * as THREE from './assets/three.module.js';
 
 const wingColors = ['#ed973a', '#8fc4ed'];
-export const woodlandAtlas = new URL('./assets/woodland-animals.webp', import.meta.url).href;
+export const woodlandAtlas = new URL('./assets/hedgehog-walk.webp', import.meta.url).href;
 const frameWidth = 224;
 const frameHeight = 192;
 const frameColumns = 3;
-const species = {
-  hare: { row: 0, width: 0.76, height: 0.66, stride: 12 },
-  hedgehog: { row: 1, width: 0.70, height: 0.60, stride: 9 },
-};
+const hedgehogWidth = 0.70;
+const hedgehogHeight = 0.60;
+const walkingFrames = [0, 1, 2, 1];
 const wingbeat = (time) => 0.20 + 0.95 * (0.5 + 0.5 * Math.sin(time * 40));
 
 function makeButterfly(ellipsoid) {
@@ -66,15 +65,8 @@ function makeButterfly(ellipsoid) {
   };
 }
 
-function animalPose(actor) {
-  const animal = species[actor.kind];
-  return {
-    row: animal.row,
-    frame: Math.floor(actor.phase * animal.stride) % frameColumns,
-    facing: actor.facing,
-    width: animal.width,
-    height: animal.height,
-  };
+function hedgehogFrame(phase) {
+  return walkingFrames[Math.floor(phase * 6) % walkingFrames.length];
 }
 
 export function makeWildlifeModels(scene, shadowTemplate, atlas) {
@@ -95,27 +87,21 @@ export function makeWildlifeModels(scene, shadowTemplate, atlas) {
   const butterfly = makeButterfly(ellipsoid);
   butterfly.root.visible = false;
   scene.add(butterfly.root);
-  const animals = {};
-  for (const kind of Object.keys(species)) {
-    const map = atlas.clone();
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-      map, color: '#e6d9c4', transparent: true, alphaTest: 0.12, toneMapped: false,
-    }));
-    sprite.center.set(0.5, 0);
-    sprite.visible = false;
-    const shadow = shadowTemplate.clone();
-    shadow.visible = false;
-    shadow.scale.set(0.50, 1, 0.86);
-    scene.add(sprite, shadow);
-    animals[kind] = { sprite, shadow, map };
-  }
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: atlas, color: '#e6d9c4', transparent: true, alphaTest: 0.12, toneMapped: false,
+  }));
+  sprite.center.set(0.5, 0);
+  sprite.scale.set(hedgehogWidth, hedgehogHeight, 1);
+  sprite.visible = false;
+  const shadow = shadowTemplate.clone();
+  shadow.visible = false;
+  shadow.scale.set(0.50, 1, 0.86);
+  scene.add(sprite, shadow);
 
   return (actors) => {
     butterfly.root.visible = false;
-    for (const { sprite, shadow } of Object.values(animals)) {
-      sprite.visible = false;
-      shadow.visible = false;
-    }
+    sprite.visible = false;
+    shadow.visible = false;
     for (const actor of actors) {
       if (actor.kind === 'butterfly') {
         const { root, pose } = butterfly;
@@ -127,13 +113,12 @@ export function makeWildlifeModels(scene, shadowTemplate, atlas) {
         continue;
       }
       if (!atlas.image?.width) continue;
-      const { sprite, shadow, map } = animals[actor.kind];
-      const { row, frame, facing, width, height } = animalPose(actor);
-      map.repeat.set(facing / frameColumns, 0.5);
-      map.offset.set((frame + Number(facing < 0)) / frameColumns, (1 - row) * 0.5);
+      const facing = actor.facing;
+      const frame = hedgehogFrame(actor.phase);
+      atlas.repeat.set(facing / frameColumns, 1);
+      atlas.offset.set((frame + Number(facing < 0)) / frameColumns, 0);
       sprite.visible = true;
       sprite.position.set(actor.x, actor.y - 0.01, actor.z);
-      sprite.scale.set(width, height, 1);
       shadow.visible = true;
       shadow.position.set(actor.x + 0.018, -0.009, actor.z + 0.02);
       shadow.rotation.y = actor.yaw;
@@ -163,11 +148,11 @@ export function drawWildlife2D(ctx, actor, center, ground, scale, atlas) {
     }
     oval(ctx, '#433127', 0, 0, 0.019, 0.095);
   } else if (atlas.naturalWidth) {
-    const { row, frame, facing, width, height } = animalPose(actor);
-    oval(ctx, '#25201577', 0, 0, width * 0.46, 0.036);
-    ctx.scale(facing, 1);
-    ctx.drawImage(atlas, frame * frameWidth, row * frameHeight, frameWidth, frameHeight,
-      -width / 2, -height - actor.y, width, height);
+    const frame = hedgehogFrame(actor.phase);
+    oval(ctx, '#25201577', 0, 0, hedgehogWidth * 0.46, 0.036);
+    ctx.scale(actor.facing, 1);
+    ctx.drawImage(atlas, frame * frameWidth, 0, frameWidth, frameHeight,
+      -hedgehogWidth / 2, -hedgehogHeight, hedgehogWidth, hedgehogHeight);
   }
   ctx.restore();
 }
