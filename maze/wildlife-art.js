@@ -8,6 +8,7 @@ const frameHeight = 192;
 const hedgehogWidth = 0.70;
 const hedgehogHeight = 0.60;
 const pixelsPerMeter = frameWidth / hedgehogWidth;
+const bodyDrop = 12;
 const textureHip = { x: 13, y: 6 };
 const textureToe = { x: 12, y: 31 };
 const textureLength = Math.hypot(textureToe.x - textureHip.x, textureToe.y - textureHip.y);
@@ -79,16 +80,17 @@ export function paintHedgehog(ctx, atlas, distance) {
   for (const { hipX, hipY, ground, phase, far } of paws) {
     const { stride, lift } = hedgehogPaw(distance, phase);
     const dx = stride * pixelsPerMeter;
-    const dy = ground - hipY - lift * pixelsPerMeter;
+    const lowerHip = hipY + bodyDrop;
+    const dy = ground - lowerHip - lift * pixelsPerMeter;
     ctx.save();
-    ctx.translate(hipX, hipY);
+    ctx.translate(hipX, lowerHip);
     ctx.rotate(Math.atan2(dy, dx) - Math.PI / 2);
-    ctx.scale(1, Math.hypot(dx, dy) / textureLength);
+    ctx.scale(0.82, Math.hypot(dx, dy) / textureLength);
     ctx.rotate(Math.PI / 2 - textureAngle);
     ctx.drawImage(atlas, far ? 256 : 224, 0, 32, 36, -textureHip.x, -textureHip.y, 32, 36);
     ctx.restore();
   }
-  ctx.drawImage(atlas, 0, 0, frameWidth, frameHeight, 0, 0, frameWidth, frameHeight);
+  ctx.drawImage(atlas, 0, 0, frameWidth, frameHeight, 0, bodyDrop, frameWidth, frameHeight);
 }
 
 export function makeWildlifeModels(scene, shadowTemplate, atlas) {

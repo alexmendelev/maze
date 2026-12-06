@@ -1,5 +1,5 @@
-const cycleDistance = 0.24;
-const liftHeight = 0.031;
+const cycleDistance = 0.18;
+const liftHeight = 0.013;
 
 // Five steps of ground contact, then lift, swing and set the paw down.
 const pawKeys = [
