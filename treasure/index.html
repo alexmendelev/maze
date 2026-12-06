@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c1718">
+  <meta name="description" content="האירו את הקרחת, גלו ארבעה סימנים ופתחו את מנעול אוצר הירח.">
+  <title>קרחת אוצר הירח</title>
+  <link rel="preload" href="./clearing.webp" as="image">
+  <link rel="stylesheet" href="./assets/icons/style.css">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="masthead">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i class="ph ph-moon-stars"></i></span>
+        <h1>קרחת אוצר הירח</h1>
+      </div>
+      <nav class="top-controls" aria-label="אפשרויות המשחק">
+        <button id="sound" class="icon-control" type="button" aria-label="הפעלת צלילים" aria-pressed="false"><i class="ph ph-speaker-slash" aria-hidden="true"></i></button>
+        <button id="help" class="icon-control" type="button" aria-label="איך משחקים?"><i class="ph ph-question" aria-hidden="true"></i></button>
+      </nav>
+    </header>
+    <main class="game">
+      <section class="picture" aria-label="קרחת היער ובה פנס, באר ומנעול אבן" dir="rtl">
+        <div class="scene" id="scene">
+          <img class="landscape" src="./clearing.webp" alt="" fetchpriority="high">
+          <div id="fireflies" aria-hidden="true"></div>
+          <div class="lantern-breath" aria-hidden="true"></div>
+          <div id="lantern-light" class="lantern-light" aria-hidden="true" hidden></div>
+          <div id="well-shimmer" class="well-shimmer" aria-hidden="true" hidden><i></i><i></i><i></i></div>
+          <div id="signs" class="signs" aria-hidden="true"></div>
+          <div id="hotspots"></div>
+          <div id="glint" class="glint" aria-hidden="true" hidden></div>
+          <div class="vault" aria-hidden="true"></div>
+          <div class="lock-assembly" id="lock-assembly">
+            <img class="slab" src="./slab.webp" alt="">
+            <div id="rings" class="rings" role="group" aria-label="ארבע טבעות האבן" dir="ltr"></div>
+            <button id="stone-open" class="stone-open" type="button" aria-label="לבדוק את המנעול"><i class="ph ph-lock-key" aria-hidden="true"></i></button>
+          </div>
+          <div id="treasure" class="treasure" aria-hidden="true" hidden><img src="./chest.webp" alt=""></div>
+        </div>
+      </section>
+      <aside class="notebook" aria-labelledby="objective-title" dir="rtl">
+        <div class="objective">
+          <i class="ph ph-compass" aria-hidden="true"></i>
+          <div><h2 id="objective-title">פתחו את מנעול האבן</h2><p id="objective-text">ארבעה סימנים מסתתרים בקרחת.</p></div>
+        </div>
+        <p id="status" class="status" role="status">געו בפנס שבמרכז הקרחת.</p>
+        <p id="spoken-clue" class="visually-hidden" aria-live="polite"></p>
+        <div class="clue-row" id="clue-row" aria-label="הסימנים שהתגלו" dir="ltr"></div>
+        <button type="button" class="primary" id="replay" hidden><i class="ph ph-arrow-counter-clockwise" aria-hidden="true"></i> סוד חדש</button>
+        <a class="brook" href="../brook/">בחזרה לסוד הנחל</a>
+      </aside>
+    </main>
+  </div>
+  <dialog id="help-dialog" aria-labelledby="help-title">
+    <div class="dialog-body">
+      <h2 id="help-title">איך פותחים את האוצר?</h2>
+      <p>געו בפנס ובבאר והסתכלו על האור ועל המים.</p>
+      <p>לחצו על כל טבעת כדי לסובב אותה. התאימו את הסימנים לפי המספרים שלהם ולחצו על המנעול.</p>
+      <form method="dialog"><button class="primary" type="submit" autofocus>בחזרה לקרחת</button></form>
+    </div>
+  </dialog>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>
