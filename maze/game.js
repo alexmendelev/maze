@@ -151,6 +151,7 @@ function reset() {
   refreshUntil = performance.now() + 900;
   sceneDirty = true;
   save();
+  window.scrollTo({ top: 0, behavior: 'instant' });
   openLeaderboard(true);
 }
 
@@ -312,9 +313,7 @@ dialogContent.addEventListener('click', (event) => {
   } else if (event.target.closest('[data-submit]')) {
     verifyAnswer(true);
   } else if (event.target.closest('[data-restart]')) {
-    dialogContent.innerHTML = '<h2 id="dialog-title">להתחיל מחדש?</h2><p class="riddle-prompt">במשחק החדש יופיעו חידות אחרות. הניקוד וההתקדמות בהרפתקה הזו יתחילו מחדש.</p>'
-      + '<div class="dialog-actions"><button type="button" class="secondary" data-close>להמשיך במשחק</button><button type="button" class="secondary" data-confirm-restart>להתחיל מחדש</button></div>';
-    dialogContent.querySelector('[data-close]').focus();
+    openRestartDialog();
   } else if (event.target.closest('[data-confirm-restart]')) {
     reset();
   } else if (event.target.closest('[data-close]')) {
@@ -343,6 +342,13 @@ function openDialog(html) {
   restoreRiddlePanel();
   dialogContent.innerHTML = html;
   showDialog('dialog-title');
+}
+
+function openRestartDialog() {
+  openDialog('<p class="riddle-kicker">' + icon('arrow-counter-clockwise') + ' התחלה חדשה</p>'
+    + '<h2 id="dialog-title">להתחיל מחדש?</h2><p class="riddle-prompt">במשחק החדש יופיעו חידות אחרות. הניקוד וההתקדמות בהרפתקה הזו יתחילו מחדש.</p>'
+    + '<div class="dialog-actions"><button type="button" class="secondary" data-close>להמשיך במשחק</button><button type="button" class="secondary" data-confirm-restart>להתחיל מחדש</button></div>');
+  dialogContent.querySelector('[data-close]').focus();
 }
 
 function closeDialog() {
@@ -421,6 +427,7 @@ function reachExit() {
 }
 
 $('#dialog-close').addEventListener('click', closeDialog);
+$('#restart-game').addEventListener('click', openRestartDialog);
 dialog.addEventListener('cancel', (event) => {
   event.preventDefault();
   closeDialog();
