@@ -64,6 +64,7 @@ const world = makeWorld($('#world'), () => {
 });
 let frameTime = performance.now();
 let sceneTime = 0;
+let drewWildlife = false;
 let savedTime = frameTime;
 let mapTime = 0;
 let messageUntil = 0;
@@ -762,8 +763,11 @@ function frame(time) {
   move(dt);
   const animate = !prefersReducedMotion.matches;
   const changed = sceneDirty || time < refreshUntil;
-  const breeze = world.animated && animate && texturesReady && !dialog.open && time - sceneTime > 66;
-  if (changed || breeze) {
+  const ambient = animate && sceneLoading.hidden && !dialog.open && !document.hidden;
+  const wildlifeMoving = ambient && world.updateWildlife(player, solved, Math.max(0, dt));
+  const wildlifeFrame = (wildlifeMoving || drewWildlife) && time - sceneTime > 32;
+  const breezeFrame = world.animated && texturesReady && time - sceneTime > 66;
+  if (changed || (ambient && (wildlifeFrame || breezeFrame))) {
     world.render(player, solved, time, animate);
     if (!sceneLoading.hidden && (texturesReady || !world.animated)) sceneLoading.hidden = true;
     if (changed) {
@@ -771,6 +775,7 @@ function frame(time) {
       updateCompass();
       updateGuidance();
     }
+    drewWildlife = wildlifeMoving;
     sceneTime = time;
     sceneDirty = false;
   }

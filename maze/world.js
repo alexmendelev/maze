@@ -1,6 +1,8 @@
 import * as THREE from './assets/three.module.js';
 import { START, route, bonuses, exit, episodeEntrances, TILE, isPath, markerPosition, gateGeometry, canSee } from './maze.js';
 import { buildLandscape, seededRandom } from './landscape.js';
+import { makeWildlife } from './wildlife.js';
+import { drawWildlife2D, makeWildlifeModels } from './wildlife-art.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const markerHeight = (stop) => stop.height ?? (stop === exit ? 1.85 : 0.46);
@@ -190,7 +192,7 @@ function addSky(scene) {
   scene.background = sky;
 }
 
-function createWebGL(container, onAssetsLoaded) {
+function createWebGL(container, onAssetsLoaded, wildlife) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(1.4, window.devicePixelRatio));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -219,6 +221,7 @@ function createWebGL(container, onAssetsLoaded) {
   for (const stop of riddleStones) makeRiddleStone(scene, stop, stoneMaterial, stoneShadow, random);
   makeExit(scene);
   for (const entrance of episodeEntrances) makeEpisodeArch(scene, entrance);
+  const drawWildlife = makeWildlifeModels(scene, stoneShadow);
 
   let width = 0, height = 0;
   const gateMotion = [];
@@ -249,6 +252,7 @@ function createWebGL(container, onAssetsLoaded) {
         const elapsed = Math.min((time - began) / loweringTime, 1);
         gate.position.y = THREE.MathUtils.lerp(from, target, 1 - (1 - elapsed) ** 3);
       }
+      drawWildlife(animate ? wildlife.active : []);
       renderer.render(scene, camera);
     },
     project(x, z, stop) {
@@ -286,7 +290,7 @@ function drawRiddleStone(ctx, x, y, scale, mirrored) {
   ctx.restore();
 }
 
-function createCanvasFallback(container, onAssetsLoaded) {
+function createCanvasFallback(container, onAssetsLoaded, wildlife) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   container.appendChild(canvas);
@@ -305,7 +309,7 @@ function createCanvasFallback(container, onAssetsLoaded) {
     return { depth: dx * sine - dz * cosine, across: dx * cosine + dz * sine };
   }
   return {
-    render(player, solved) {
+    render(player, solved, time, animate) {
       current = player;
       const w = Math.max(1, Math.round(container.clientWidth / 2));
       const h = Math.max(1, Math.round(container.clientHeight / 2));
@@ -389,7 +393,7 @@ function createCanvasFallback(container, onAssetsLoaded) {
           ctx.fillRect(column, ground - 1.32 * scale + rise, 1, 0.036 * scale);
         }
       }
-      const stonesInView = [];
+      const objectsInView = [];
       for (const stop of riddleStones) {
         const { x, z } = markerPosition(stop);
         const { depth, across } = cameraSpace(x, z);
@@ -398,11 +402,25 @@ function createCanvasFallback(container, onAssetsLoaded) {
         const center = width / 2 + across * scale;
         const ground = horizon + 1.54 * scale;
         if (center + scale < 0 || center - scale > width || ground - stoneHeight * scale > height) continue;
-        stonesInView.push({ center, ground, scale, mirrored: Math.sign(stop.ox), depth });
+        objectsInView.push({ center, ground, scale, mirrored: Math.sign(stop.ox), depth });
       }
-      stonesInView.sort((first, second) => second.depth - first.depth);
-      for (const { center, ground, scale, mirrored } of stonesInView) {
-        drawRiddleStone(ctx, center, ground, scale, mirrored);
+      if (animate) {
+        for (const actor of wildlife.active) {
+          const { x, z } = actor;
+          const { depth, across } = cameraSpace(x, z);
+          if (depth < 0.28 || depth > 11 || !canSee(player.x, player.z, x, z, solved)) continue;
+          const scale = lens / depth;
+          const center = width / 2 + across * scale;
+          const ground = horizon + 1.54 * scale;
+          if (center + scale < 0 || center - scale > width || ground - (actor.y + 0.65) * scale > height) continue;
+          const mirrored = Math.sign(Math.sin(actor.yaw + player.yaw)) || 1;
+          objectsInView.push({ actor, center, ground, scale, mirrored, depth });
+        }
+      }
+      objectsInView.sort((first, second) => second.depth - first.depth);
+      for (const { actor, center, ground, scale, mirrored } of objectsInView) {
+        if (actor) drawWildlife2D(ctx, actor, center, ground, scale * actor.scale, mirrored);
+        else drawRiddleStone(ctx, center, ground, scale, mirrored);
       }
     },
     project(x, z, stop) {
@@ -417,12 +435,16 @@ function createCanvasFallback(container, onAssetsLoaded) {
 }
 
 export function makeWorld(container, onAssetsLoaded) {
+  const wildlife = makeWildlife();
+  let world;
   try {
-    return createWebGL(container, onAssetsLoaded);
+    world = createWebGL(container, onAssetsLoaded, wildlife);
   } catch (error) {
     container.replaceChildren();
-    return createCanvasFallback(container, onAssetsLoaded);
+    world = createCanvasFallback(container, onAssetsLoaded, wildlife);
   }
+  world.updateWildlife = wildlife.update;
+  return world;
 }
 
 export function visibleMarker(world, player, stop, solved, range = 6.5) {
