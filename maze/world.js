@@ -8,6 +8,7 @@ const projectVector = V(0, 0, 0);
 const riddleStones = [...route, ...bonuses];
 const stoneWidth = 0.78;
 const stoneHeight = 0.44;
+const stoneDepth = 0.62;
 
 function fieldOfView(aspect) {
   if (aspect >= 1) return 59;
@@ -36,6 +37,26 @@ function lightTexture(inner, outer) {
     ctx.fillStyle = color;
     ctx.fillRect(0, 0, size, size);
   }, 64);
+}
+
+function contactShadowGradient(ctx, center, radius) {
+  const gradient = ctx.createRadialGradient(center, center, 0, center, center, radius);
+  gradient.addColorStop(0, '#140e09c7');
+  gradient.addColorStop(0.42, '#140e0985');
+  gradient.addColorStop(0.75, '#140e092b');
+  gradient.addColorStop(1, '#140e0900');
+  return gradient;
+}
+
+function makeStoneShadow() {
+  const map = texture((ctx, size) => {
+    ctx.fillStyle = contactShadowGradient(ctx, size / 2, size / 2);
+    ctx.fillRect(0, 0, size, size);
+  }, 64);
+  return new THREE.Mesh(
+    new THREE.PlaneGeometry(stoneWidth * 1.32, stoneDepth * 1.42).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }),
+  );
 }
 
 function makeGate(scene, stop) {
@@ -67,7 +88,7 @@ function makeGate(scene, stop) {
   return gate;
 }
 
-function makeRiddleStone(scene, stop, material, random) {
+function makeRiddleStone(scene, stop, material, shadowTemplate, random) {
   const { x, z } = markerPosition(stop);
   const geometry = new THREE.SphereGeometry(1, 24, 16);
   const positions = geometry.attributes.position;
@@ -83,8 +104,8 @@ function makeRiddleStone(scene, stop, material, random) {
     const texture = Math.sin(px * 11 + py * 5 + phase) * Math.sin(pz * 10 - py * 6);
     positions.setXYZ(index,
       (px * shape + py * 0.13) * stoneWidth / 2,
-      (py * shape + 0.60) * stoneHeight * 0.58,
-      (pz * shape + px * 0.12) * 0.31);
+      (py * shape + 0.51) * stoneHeight * 0.58,
+      (pz * shape + px * 0.12) * stoneDepth / 2);
     const coverage = THREE.MathUtils.clamp(0.22 + py * 0.24 + texture * 0.38, 0, 0.85);
     shade.copy(stone).lerp(moss, coverage).multiplyScalar(0.97 + texture * 0.16);
     colors.push(shade.r, shade.g, shade.b);
@@ -94,7 +115,11 @@ function makeRiddleStone(scene, stop, material, random) {
   const rock = new THREE.Mesh(geometry, material);
   rock.rotation.y = phase;
   rock.position.set(x, 0, z);
-  scene.add(rock);
+  const shadow = shadowTemplate.clone();
+  shadow.rotation.y = phase;
+  // Keep the shadow just above the trail plane at y = -0.018.
+  shadow.position.set(x + 0.045, -0.010, z + 0.035);
+  scene.add(shadow, rock);
 }
 
 function makeExit(scene) {
@@ -167,7 +192,8 @@ function createWebGL(container, onAssetsLoaded) {
   const gates = route.map(stop => makeGate(scene, stop));
   const random = seededRandom(33);
   const stoneMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.98 });
-  for (const stop of riddleStones) makeRiddleStone(scene, stop, stoneMaterial, random);
+  const stoneShadow = makeStoneShadow();
+  for (const stop of riddleStones) makeRiddleStone(scene, stop, stoneMaterial, stoneShadow, random);
   makeExit(scene);
 
   let width = 0, height = 0;
@@ -212,10 +238,14 @@ function drawRiddleStone(ctx, x, y, scale, mirrored) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(stoneWidth * scale * mirrored, stoneHeight * scale);
+  ctx.save();
+  ctx.translate(0.04, 0.02);
+  ctx.scale(0.64, 0.21);
   ctx.beginPath();
-  ctx.ellipse(0, 0, 0.57, 0.14, 0, 0, Math.PI * 2);
-  ctx.fillStyle = '#25241b88';
+  ctx.ellipse(0, 0, 1, 1, 0, 0, Math.PI * 2);
+  ctx.fillStyle = contactShadowGradient(ctx, 0, 1);
   ctx.fill();
+  ctx.restore();
   const surface = ctx.createLinearGradient(-0.3, -0.9, 0.25, 0);
   surface.addColorStop(0, '#85866a');
   surface.addColorStop(0.4, '#6a6d51');
