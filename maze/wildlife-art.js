@@ -1,9 +1,12 @@
 import * as THREE from './assets/three.module.js';
 
 const wingColors = ['#ed973a', '#8fc4ed'];
-const furColors = {
-  hare: { coat: '#896a50', light: '#d5bd9b', dark: '#614331' },
-  hedgehog: { coat: '#554135', light: '#bb9673', dark: '#382b25' },
+export const woodlandAtlas = new URL('./assets/woodland-animals.webp', import.meta.url).href;
+const frameWidth = 224;
+const frameHeight = 192;
+const species = {
+  hare: { row: 0, width: 0.76, height: 0.66, stride: 12 },
+  hedgehog: { row: 1, width: 0.70, height: 0.60, stride: 9 },
 };
 const wingbeat = (time) => 0.20 + 0.95 * (0.5 + 0.5 * Math.sin(time * 40));
 
@@ -62,75 +65,19 @@ function makeButterfly(ellipsoid) {
   };
 }
 
-function makeAnimal(kind, ellipsoid, material) {
-  const hare = kind === 'hare';
-  const root = new THREE.Group();
-  const { coat, light, dark } = furColors[kind];
-  ellipsoid(root, coat, 0, hare ? 0.22 : 0.13, -0.035, hare ? 0.145 : 0.183, hare ? 0.158 : 0.147, hare ? 0.278 : 0.250);
-  ellipsoid(root, light, 0, hare ? 0.22 : 0.115, 0.142, hare ? 0.112 : 0.128, hare ? 0.12 : 0.075, 0.14);
-  ellipsoid(root, hare ? coat : light, 0, hare ? 0.325 : 0.137, hare ? 0.222 : 0.197, hare ? 0.102 : 0.115, hare ? 0.105 : 0.087, 0.117);
-  ellipsoid(root, light, 0, hare ? 0.273 : 0.113, 0.290, 0.072, 0.051, 0.076);
-  ellipsoid(root, '#302622', 0, hare ? 0.285 : 0.118, 0.355, 0.024, 0.018, 0.019);
-
-  if (hare) {
-    ellipsoid(root, '#eee1c9', 0, 0.194, -0.306, 0.064, 0.066, 0.075);
-  } else {
-    const spikes = new THREE.InstancedMesh(new THREE.ConeGeometry(0.025, 0.107, 5), material('#66503b'), 112);
-    const tip = new THREE.Object3D();
-    const up = new THREE.Vector3(0, 1, 0);
-    const normal = new THREE.Vector3();
-    const tint = new THREE.Color();
-    for (let index = 0; index < spikes.count; index++) {
-      const y = (index + 2) / (spikes.count + 2);
-      const angle = index * 2.39996;
-      const width = Math.sqrt(1 - y * y);
-      const x = Math.sin(angle) * width, z = Math.cos(angle) * width;
-      tip.position.set(x * 0.181, 0.135 + y * 0.151, -0.042 + z * 0.249);
-      normal.set(x, y + 0.20, z - 0.19).normalize();
-      tip.quaternion.setFromUnitVectors(up, normal);
-      tip.scale.setScalar(0.76 + 0.25 * Math.sin(index * 2.09) ** 2);
-      tip.updateMatrix();
-      spikes.setMatrixAt(index, tip.matrix);
-      spikes.setColorAt(index, tint.set(index % 4 ? '#d2af8d' : '#8e705d'));
-    }
-    root.add(spikes);
-  }
-
-  for (const side of [-1, 1]) {
-    const ears = new THREE.Group();
-    ears.position.set(side * 0.055, hare ? 0.404 : 0.176, hare ? 0.20 : 0.127);
-    ears.rotation.set(hare ? -0.29 : 0, 0, -side * 0.16);
-    const earHeight = hare ? 0.115 : 0.034;
-    ellipsoid(ears, dark, 0, earHeight * 0.74, 0, hare ? 0.032 : 0.040, earHeight, 0.026);
-    ellipsoid(ears, hare ? '#bd8a74' : light, 0, earHeight * 0.77, 0.019, hare ? 0.019 : 0.025, earHeight * 0.73, 0.009);
-    root.add(ears);
-    ellipsoid(root, '#271e18', side * (hare ? 0.086 : 0.10), hare ? 0.348 : 0.164, 0.268, 0.025, 0.025, 0.022);
-    ellipsoid(root, '#fff1d3', side * (hare ? 0.101 : 0.115), hare ? 0.356 : 0.171, 0.277, 0.007, 0.007, 0.007);
-  }
-
-  const feet = [];
-  for (const side of [-1, 1]) {
-    for (const front of [-1, 1]) {
-      const leg = new THREE.Group();
-      leg.position.set(side * (front === 1 ? 0.072 : 0.106), hare ? 0.13 : 0.071, front === 1 ? 0.135 : -0.18);
-      ellipsoid(leg, dark, 0, hare ? -0.055 : -0.030, 0.022, hare ? 0.039 : 0.027, hare ? 0.062 : 0.033, hare ? 0.079 : 0.049);
-      feet.push({ leg, side, front });
-      root.add(leg);
-    }
-  }
+function animalPose(actor, cameraYaw) {
+  const animal = species[actor.kind];
+  const side = Math.sin(actor.yaw + cameraYaw);
   return {
-    root,
-    pose(actor) {
-      const stride = Math.sin(actor.phase * (hare ? 19 : 26));
-      root.rotation.x = stride * (hare ? 0.16 : 0.034);
-      for (const { leg, side, front } of feet) {
-        leg.rotation.x = stride * front * (hare ? 0.65 : side * 0.46);
-      }
-    },
+    row: animal.row,
+    frame: actor.resting ? 3 : Math.floor(actor.phase * animal.stride) % 3,
+    facing: side < 0 ? -1 : 1,
+    width: animal.width * (0.57 + Math.abs(side) * 0.43),
+    height: animal.height,
   };
 }
 
-export function makeWildlifeModels(scene, shadowTemplate) {
+export function makeWildlifeModels(scene, shadowTemplate, atlas) {
   const sphere = new THREE.SphereGeometry(1, 12, 10);
   const materials = new Map();
   function material(color) {
@@ -145,38 +92,52 @@ export function makeWildlifeModels(scene, shadowTemplate) {
     return mesh;
   }
 
-  const models = {
-    butterfly: makeButterfly(ellipsoid),
-    hare: makeAnimal('hare', ellipsoid, material),
-    hedgehog: makeAnimal('hedgehog', ellipsoid, material),
-  };
-  for (const [kind, model] of Object.entries(models)) {
-    model.root.visible = false;
-    scene.add(model.root);
-    if (kind === 'butterfly') continue;
-    model.shadow = shadowTemplate.clone();
-    model.shadow.visible = false;
-    scene.add(model.shadow);
+  const butterfly = makeButterfly(ellipsoid);
+  butterfly.root.visible = false;
+  scene.add(butterfly.root);
+  const animals = {};
+  for (const kind of Object.keys(species)) {
+    const map = atlas.clone();
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map, color: '#e6d9c4', transparent: true, alphaTest: 0.12, toneMapped: false,
+    }));
+    sprite.center.set(0.5, 0);
+    sprite.visible = false;
+    const shadow = shadowTemplate.clone();
+    shadow.visible = false;
+    shadow.scale.set(0.50, 1, 0.86);
+    scene.add(sprite, shadow);
+    animals[kind] = { sprite, shadow, map };
   }
 
-  return (actors) => {
-    for (const model of Object.values(models)) {
-      model.root.visible = false;
-      if (model.shadow) model.shadow.visible = false;
+  return (actors, player) => {
+    butterfly.root.visible = false;
+    for (const { sprite, shadow } of Object.values(animals)) {
+      sprite.visible = false;
+      shadow.visible = false;
     }
     for (const actor of actors) {
-      const { root, shadow, pose } = models[actor.kind];
-      root.visible = true;
-      root.position.set(actor.x, actor.y, actor.z);
-      root.rotation.y = actor.yaw;
-      root.scale.setScalar(actor.scale);
-      pose(actor);
-      if (shadow) {
-        shadow.visible = true;
-        shadow.position.set(actor.x + 0.018, -0.009, actor.z + 0.02);
-        shadow.rotation.y = actor.yaw;
-        shadow.scale.set(0.52 * actor.scale, 1, 0.89 * actor.scale);
+      if (actor.kind === 'butterfly') {
+        const { root, pose } = butterfly;
+        root.visible = true;
+        root.position.set(actor.x, actor.y, actor.z);
+        root.rotation.x = actor.pitch;
+        root.rotation.y = actor.yaw;
+        pose(actor);
+        continue;
       }
+      if (!atlas.image?.width) continue;
+      const { sprite, shadow, map } = animals[actor.kind];
+      const viewYaw = Math.atan2(actor.x - player.x, player.z - actor.z);
+      const { row, frame, facing, width, height } = animalPose(actor, viewYaw);
+      map.repeat.set(facing * 0.25, 0.5);
+      map.offset.set((frame + Number(facing < 0)) * 0.25, (1 - row) * 0.5);
+      sprite.visible = true;
+      sprite.position.set(actor.x, actor.y - 0.01, actor.z);
+      sprite.scale.set(width, height, 1);
+      shadow.visible = true;
+      shadow.position.set(actor.x + 0.018, -0.009, actor.z + 0.02);
+      shadow.rotation.y = actor.yaw;
     }
   };
 }
@@ -188,10 +149,10 @@ function oval(ctx, color, x, y, width, height, rotation = 0) {
   ctx.fill();
 }
 
-export function drawWildlife2D(ctx, actor, center, ground, size, facing) {
+export function drawWildlife2D(ctx, actor, center, ground, scale, cameraYaw, atlas) {
   ctx.save();
   ctx.translate(center, ground);
-  ctx.scale(size * facing, size);
+  ctx.scale(scale, scale);
   if (actor.kind === 'butterfly') {
     ctx.translate(0, -actor.y);
     const width = 0.064 + 0.048 * Math.cos(wingbeat(actor.phase));
@@ -202,29 +163,12 @@ export function drawWildlife2D(ctx, actor, center, ground, size, facing) {
       oval(ctx, '#fff0c2', side * 0.113, -0.104, 0.016, 0.020);
     }
     oval(ctx, '#433127', 0, 0, 0.019, 0.095);
-  } else {
-    const hare = actor.kind === 'hare';
-    const { coat, light, dark } = furColors[actor.kind];
-    const stride = Math.sin(actor.phase * (hare ? 19 : 26));
-    const height = hare ? 0.25 : 0.17;
-    oval(ctx, '#25201577', 0, 0, 0.36, 0.047);
-    ctx.translate(0, -actor.y);
-    oval(ctx, dark, -0.15 + 0.064 * stride, -0.040, 0.081, 0.038);
-    oval(ctx, dark, 0.13 - 0.064 * stride, -0.038, 0.067, 0.035);
-    if (hare) oval(ctx, '#eee1c9', -0.29, -0.215, 0.068, 0.065);
-    oval(ctx, coat, -0.052, -height, 0.253, hare ? 0.146 : 0.134);
-    if (hare) {
-      oval(ctx, dark, 0.16, -0.473, 0.041, 0.116, -0.28);
-      oval(ctx, '#c0917b', 0.204, -0.495, 0.033, 0.111, -0.09);
-    } else {
-      for (let index = 0; index < 18; index++) {
-        oval(ctx, index % 3 ? '#8f6b4b' : '#49372b', -0.26 + (index % 9) * 0.051, -0.262 + Math.floor(index / 9) * 0.074, 0.014, 0.032, 0.72);
-      }
-    }
-    oval(ctx, hare ? coat : light, 0.195, hare ? -0.327 : -0.145, 0.114, 0.085);
-    oval(ctx, light, 0.268, hare ? -0.296 : -0.122, 0.089, 0.052);
-    oval(ctx, '#302622', 0.235, hare ? -0.350 : -0.170, 0.022, 0.019);
-    oval(ctx, '#302622', 0.348, hare ? -0.304 : -0.130, 0.018, 0.017);
+  } else if (atlas.naturalWidth) {
+    const { row, frame, facing, width, height } = animalPose(actor, cameraYaw);
+    oval(ctx, '#25201577', 0, 0, width * 0.46, 0.036);
+    ctx.scale(facing, 1);
+    ctx.drawImage(atlas, frame * frameWidth, row * frameHeight, frameWidth, frameHeight,
+      -width / 2, -height - actor.y, width, height);
   }
   ctx.restore();
 }

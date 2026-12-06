@@ -2,7 +2,7 @@ import * as THREE from './assets/three.module.js';
 import { START, route, bonuses, exit, episodeEntrances, TILE, isPath, markerPosition, gateGeometry, canSee } from './maze.js';
 import { buildLandscape, seededRandom } from './landscape.js';
 import { makeWildlife } from './wildlife.js';
-import { drawWildlife2D, makeWildlifeModels } from './wildlife-art.js';
+import { drawWildlife2D, makeWildlifeModels, woodlandAtlas } from './wildlife-art.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const markerHeight = (stop) => stop.height ?? (stop === exit ? 1.85 : 0.46);
@@ -221,7 +221,9 @@ function createWebGL(container, onAssetsLoaded, wildlife) {
   for (const stop of riddleStones) makeRiddleStone(scene, stop, stoneMaterial, stoneShadow, random);
   makeExit(scene);
   for (const entrance of episodeEntrances) makeEpisodeArch(scene, entrance);
-  const drawWildlife = makeWildlifeModels(scene, stoneShadow);
+  const animalAtlas = new THREE.TextureLoader().load(woodlandAtlas);
+  animalAtlas.colorSpace = THREE.SRGBColorSpace;
+  const drawWildlife = makeWildlifeModels(scene, stoneShadow, animalAtlas);
 
   let width = 0, height = 0;
   const gateMotion = [];
@@ -252,7 +254,7 @@ function createWebGL(container, onAssetsLoaded, wildlife) {
         const elapsed = Math.min((time - began) / loweringTime, 1);
         gate.position.y = THREE.MathUtils.lerp(from, target, 1 - (1 - elapsed) ** 3);
       }
-      drawWildlife(animate ? wildlife.active : []);
+      drawWildlife(animate ? wildlife.active : [], player);
       renderer.render(scene, camera);
     },
     project(x, z, stop) {
@@ -297,12 +299,15 @@ function createCanvasFallback(container, onAssetsLoaded, wildlife) {
   const hedge = new Image();
   hedge.addEventListener('load', () => onAssetsLoaded?.(), { once: true });
   hedge.src = new URL('./assets/hedge.webp', import.meta.url).href;
+  const animalAtlas = new Image();
+  animalAtlas.src = woodlandAtlas;
   const gates = route.map((stop) => gateGeometry(stop.gate));
   let current = START;
   let horizon = 0;
   let width = 0;
   let height = 0;
   let lens = 0;
+  let wallDepth, wallTop, gateDepth, gateTop;
   function cameraSpace(x, z) {
     const dx = x - current.x, dz = z - current.z;
     const sine = Math.sin(current.yaw), cosine = Math.cos(current.yaw);
@@ -316,6 +321,10 @@ function createCanvasFallback(container, onAssetsLoaded, wildlife) {
       if (width !== w || height !== h) {
         width = canvas.width = w;
         height = canvas.height = h;
+        wallDepth = new Float32Array(width);
+        wallTop = new Float32Array(width);
+        gateDepth = new Float32Array(width);
+        gateTop = new Float32Array(width);
       }
       lens = height / (2 * Math.tan(THREE.MathUtils.degToRad(fieldOfView(width / height) / 2)));
       horizon = height / 2 + Math.tan(player.pitch) * lens;
@@ -330,6 +339,7 @@ function createCanvasFallback(container, onAssetsLoaded, wildlife) {
       ctx.fillStyle = floor;
       ctx.fillRect(0, horizon, width, height - horizon);
       const closedGates = gates.filter((_, index) => !solved[index]);
+      const hasFlight = animate && wildlife.active.some(actor => actor.kind === 'butterfly');
       for (let column = 0; column < width; column++) {
         const angle = player.yaw + Math.atan((column - width / 2) / lens);
         const dx = Math.sin(angle), dz = -Math.cos(angle);
@@ -346,6 +356,11 @@ function createCanvasFallback(container, onAssetsLoaded, wildlife) {
         const depth = Math.max(0.05, distance * correction);
         const wallHeight = lens * 2.65 / depth;
         const base = horizon - wallHeight * 0.43;
+        if (hasFlight) {
+          wallDepth[column] = depth;
+          wallTop[column] = base;
+          gateDepth[column] = Infinity;
+        }
         if (hedge.naturalWidth) {
           const along = Math.floor(hitX / TILE) !== Math.floor(previousX / TILE) ? hitZ : hitX;
           const fraction = along / TILE - Math.floor(along / TILE);
@@ -374,6 +389,10 @@ function createCanvasFallback(container, onAssetsLoaded, wildlife) {
         const bar = Math.round(across / 0.315);
         const offset = Math.abs(across - bar * 0.315);
         const top = 2.18 + 0.48 * (1 - Math.abs(bar) / 5);
+        if (hasFlight && Math.abs(bar) <= 5) {
+          gateDepth[column] = gateDistance * correction;
+          gateTop[column] = ground - (top + 0.20) * scale;
+        }
         ctx.fillStyle = '#56462f';
         ctx.fillRect(column, ground - 1.88 * scale, 1, 0.10 * scale);
         ctx.fillRect(column, ground - 0.355 * scale, 1, 0.11 * scale);
@@ -408,19 +427,37 @@ function createCanvasFallback(container, onAssetsLoaded, wildlife) {
         for (const actor of wildlife.active) {
           const { x, z } = actor;
           const { depth, across } = cameraSpace(x, z);
-          if (depth < 0.28 || depth > 11 || !canSee(player.x, player.z, x, z, solved)) continue;
+          const flying = actor.kind === 'butterfly';
+          if (depth < 0.28 || depth > 13 || (!flying && !canSee(player.x, player.z, x, z, solved))) continue;
           const scale = lens / depth;
           const center = width / 2 + across * scale;
           const ground = horizon + 1.54 * scale;
           if (center + scale < 0 || center - scale > width || ground - (actor.y + 0.65) * scale > height) continue;
-          const mirrored = Math.sign(Math.sin(actor.yaw + player.yaw)) || 1;
-          objectsInView.push({ actor, center, ground, scale, mirrored, depth });
+          objectsInView.push({ actor, center, ground, scale, depth });
         }
       }
       objectsInView.sort((first, second) => second.depth - first.depth);
-      for (const { actor, center, ground, scale, mirrored } of objectsInView) {
-        if (actor) drawWildlife2D(ctx, actor, center, ground, scale * actor.scale, mirrored);
-        else drawRiddleStone(ctx, center, ground, scale, mirrored);
+      for (const { actor, center, ground, scale, mirrored, depth } of objectsInView) {
+        if (!actor) {
+          drawRiddleStone(ctx, center, ground, scale, mirrored);
+          continue;
+        }
+        const viewYaw = Math.atan2(actor.x - player.x, player.z - actor.z);
+        if (actor.kind === 'butterfly') {
+          // Clip a distant butterfly against the top of the nearer scenery, and let it show above the hedge.
+          const left = Math.max(0, Math.floor(center - 0.27 * scale));
+          const right = Math.min(width, Math.ceil(center + 0.27 * scale));
+          ctx.save();
+          ctx.beginPath();
+          for (let column = left; column < right; column++) {
+            const wall = wallDepth[column] < depth ? wallTop[column] : height;
+            const gate = gateDepth[column] < depth ? gateTop[column] : height;
+            ctx.rect(column, 0, 1, Math.max(0, Math.min(wall, gate)));
+          }
+          ctx.clip();
+          drawWildlife2D(ctx, actor, center, ground, scale, viewYaw, animalAtlas);
+          ctx.restore();
+        } else drawWildlife2D(ctx, actor, center, ground, scale, viewYaw, animalAtlas);
       }
     },
     project(x, z, stop) {

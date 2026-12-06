@@ -4,7 +4,15 @@ const crossingDepths = [3.2, 4.5, 2.55, 5.3];
 const crossingOffsets = [0, 0.53, -0.53];
 const halfWidth = 1.42;
 const clearance = 0.19;
-const durations = { butterfly: 4.4, hare: 1.26, hedgehog: 2.35 };
+const flightReach = 5.35;
+const flightDuration = 6.5;
+const dipWidth = 1.18;
+const hedgeClearance = 3.25;
+const strides = { hare: 0.94, hedgehog: 1.49 };
+const smoothstep = (value) => {
+  const t = Math.max(0, Math.min(1, value));
+  return t * t * (3 - 2 * t);
+};
 
 export function wildlifeCrossing(player, solved, random = Math.random) {
   const forwardX = Math.sin(player.yaw), forwardZ = -Math.cos(player.yaw);
@@ -34,25 +42,51 @@ export function wildlifeCrossing(player, solved, random = Math.random) {
   return null;
 }
 
-function followCrossing(actor, elapsed) {
-  const progress = elapsed / durations[actor.kind];
-  const across = (2 * progress - 1) * halfWidth;
-  const envelope = Math.sin(Math.PI * progress);
-  const flying = actor.kind === 'butterfly';
-  const flutter = flying ? 0.13 * Math.sin(progress * Math.PI * 6) * envelope : 0;
-  actor.x = actor.path.x + actor.path.acrossX * across + actor.path.acrossZ * flutter;
-  actor.z = actor.path.z + actor.path.acrossZ * across - actor.path.acrossX * flutter;
-  actor.phase = elapsed;
-  actor.scale = Math.min(1, 0.45 + envelope * (flying ? 3.8 : 6.1));
+function flightHeight(across, elapsed) {
+  const distance = Math.abs(across);
+  // Keep the whole butterfly clear of the crown of the hedge before dipping into the path.
+  const dip = 1.84 * (1 - smoothstep(distance / dipWidth));
+  const rise = 1.55 * smoothstep((distance - dipWidth) / (flightReach - dipWidth));
+  return hedgeClearance + rise - dip + Math.sin(elapsed * 5.5) * 0.10;
+}
 
-  if (flying) {
-    actor.y = 0.83 + envelope * (0.40 + Math.sin(elapsed * 4.2) * 0.14);
-    actor.yaw = actor.path.yaw + Math.cos(progress * Math.PI * 6) * envelope * 0.53;
+function followFlight(actor, elapsed) {
+  const progress = elapsed / flightDuration;
+  const across = (2 * progress - 1) * flightReach;
+  const flutter = 0.20 * Math.sin(progress * Math.PI * 6) + 0.42 * Math.cos(progress * Math.PI * 2);
+  const { x, z, acrossX, acrossZ, yaw } = actor.path;
+  actor.x = x + acrossX * across + acrossZ * flutter;
+  actor.z = z + acrossZ * across - acrossX * flutter;
+  actor.y = flightHeight(across, elapsed);
+  actor.pitch = -0.42 * Math.atan2(flightHeight(across + 0.08, elapsed + 0.05) - actor.y, 0.08);
+  actor.yaw = yaw + Math.cos(progress * Math.PI * 6) * 0.37;
+  actor.phase = elapsed;
+}
+
+function followAnimal(actor, elapsed) {
+  const { x, z, acrossX, acrossZ, yaw } = actor.path;
+  const run = strides[actor.kind];
+  const turn = smoothstep((elapsed - run - actor.pause) / actor.turnTime);
+  const leaving = Math.max(0, (elapsed - run - actor.pause - actor.turnTime) / run);
+  const hare = actor.kind === 'hare';
+  let reached;
+  let pace;
+  if (elapsed < run) {
+    const progress = elapsed / run;
+    reached = 1 - (1 - progress) ** 2;
+    pace = 1 - progress;
+    actor.phase = elapsed;
   } else {
-    const stride = Math.sin(elapsed * (actor.kind === 'hare' ? 19 : 26));
-    actor.y = Math.abs(stride) * (actor.kind === 'hare' ? 0.11 : 0.018) * envelope;
-    actor.yaw = actor.path.yaw;
+    reached = 1 - leaving ** 2;
+    pace = leaving;
+    actor.phase = leaving * run;
   }
+  const across = -halfWidth + reached * (halfWidth + actor.stop);
+  actor.x = x + acrossX * across;
+  actor.z = z + acrossZ * across;
+  actor.y = Math.abs(Math.sin(actor.phase * (hare ? 19 : 26))) * pace * (hare ? 0.08 : 0.012);
+  actor.yaw = yaw + Math.PI * turn;
+  actor.resting = elapsed >= run && leaving === 0;
 }
 
 export function makeWildlife(random = Math.random) {
@@ -71,8 +105,9 @@ export function makeWildlife(random = Math.random) {
       for (let index = active.length - 1; index >= 0; index--) {
         const actor = active[index];
         const elapsed = time - actor.born;
-        if (elapsed >= durations[actor.kind]) active.splice(index, 1);
-        else followCrossing(actor, elapsed);
+        if (elapsed >= actor.duration) active.splice(index, 1);
+        else if (actor.kind === 'butterfly') followFlight(actor, elapsed);
+        else followAnimal(actor, elapsed);
       }
 
       for (const event of events) {
@@ -84,8 +119,18 @@ export function makeWildlife(random = Math.random) {
         }
         const kind = event.butterfly ? 'butterfly' : nextAnimal;
         if (!event.butterfly) nextAnimal = nextAnimal === 'hare' ? 'hedgehog' : 'hare';
-        const actor = { kind, path, born: time, variant: Math.floor(random() * 2) };
-        followCrossing(actor, 0);
+        const actor = { kind, path, born: time };
+        if (kind === 'butterfly') {
+          actor.variant = Math.floor(random() * 2);
+          actor.duration = flightDuration;
+          followFlight(actor, 0);
+        } else {
+          actor.pause = (kind === 'hare' ? 0.62 : 1.02) + random() * 0.52;
+          actor.turnTime = kind === 'hare' ? 0.34 : 0.46;
+          actor.stop = (random() - 0.5) * 0.50;
+          actor.duration = strides[kind] * 2 + actor.pause + actor.turnTime;
+          followAnimal(actor, 0);
+        }
         active.push(actor);
         event.at = time + (event.butterfly ? 8 + random() * 7 : 15 + random() * 12);
       }
