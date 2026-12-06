@@ -216,16 +216,30 @@ function updateGuidance() {
   if (result) result.hidden = !point;
   if (!point) return;
 
-  const relative = Math.atan2(point.x - player.x, player.z - point.z) - player.yaw;
+  const dx = point.x - player.x, dz = point.z - player.z;
+  const relative = Math.atan2(dx, -dz) - player.yaw;
   const degrees = Math.atan2(Math.sin(relative), Math.cos(relative)) * 180 / Math.PI;
   const angle = Math.abs(degrees);
-  if (angle < 27) guideInstruction = 'המשיכו ישר';
+  const distance = Math.hypot(dx, dz);
+  const forwardX = player.x + Math.sin(player.yaw) * distance;
+  const forwardZ = player.z - Math.cos(player.yaw) * distance;
+  const straightIsClear = angle < 27 && !blocked(forwardX, forwardZ, solved, PLAYER_RADIUS)
+    && canSee(player.x, player.z, forwardX, forwardZ, solved, PLAYER_RADIUS);
+  let arrow = 'arrow-up';
+  if (straightIsClear && point.turn) {
+    const left = point.turn < 0;
+    const place = point.junction ? 'הצומת' : 'הפנייה';
+    guideInstruction = 'ישר עד ' + place + ', ואז ' + (left ? 'שמאלה' : 'ימינה');
+    arrow = left ? 'arrow-elbow-up-left' : 'arrow-elbow-up-right';
+  } else if (straightIsClear) guideInstruction = 'המשיכו ישר';
   else if (angle >= 150) guideInstruction = 'הסתובבו לאחור';
   else if (angle < 62) guideInstruction = degrees < 0 ? 'פנו מעט שמאלה' : 'פנו מעט ימינה';
   else guideInstruction = degrees < 0 ? 'פנו שמאלה' : 'פנו ימינה';
   const rotation = degrees.toFixed(1) + 'deg';
+  $('i', guide).className = 'ph ph-' + arrow;
   guide.style.setProperty('--route-angle', rotation);
   if (result) {
+    $('i', result).className = 'ph ph-' + arrow;
     result.style.setProperty('--route-angle', rotation);
     const title = $('strong', result);
     const detail = $('span', result);

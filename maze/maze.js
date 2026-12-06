@@ -108,6 +108,7 @@ export function pathTo(destination, solved) {
   });
   const goal = destination.z * SIZE + destination.x;
   const nextCell = new Int16Array(SIZE * SIZE).fill(-1);
+  const exits = new Uint8Array(SIZE * SIZE);
   const queue = [goal];
   nextCell[goal] = goal;
 
@@ -119,8 +120,10 @@ export function pathTo(destination, solved) {
     const center = cellCenter(cell);
     for (const [dx, dz] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
       const neighbor = cell + dx + dz * SIZE;
-      if (!isPath(x + dx, z + dz) || nextCell[neighbor] >= 0) continue;
+      if (!isPath(x + dx, z + dz)) continue;
       if (blocked(center.x + dx * TILE / 2, center.z + dz * TILE / 2, solved, PLAYER_RADIUS)) continue;
+      exits[cell]++;
+      if (nextCell[neighbor] >= 0) continue;
       nextCell[neighbor] = cell;
       queue.push(neighbor);
     }
@@ -132,15 +135,24 @@ export function pathTo(destination, solved) {
     if (!(step >= 0)) return null;
     if (cell === goal) return cellCenter(cell);
 
-    // Aim to the end of the straight stretch. At a tight turn, aim into
-    // the current cell before sending the player around the corner.
+    // Stop a straight hint at the first junction, even when the route goes through it.
     let end = step;
-    while (end !== goal && nextCell[end] - end === step - cell) end = nextCell[end];
+    while (end !== goal && exits[end] < 3 && nextCell[end] - end === step - cell) end = nextCell[end];
     const reachable = (point) => canSee(player.x, player.z, point.x, point.z, solved, PLAYER_RADIUS);
     const stretch = cellCenter(end);
-    if (reachable(stretch)) return stretch;
     const near = cellCenter(step);
-    if (end !== step && reachable(near)) return near;
-    return cellCenter(cell);
+    const waypoint = reachable(stretch) ? end : end !== step && reachable(near) ? step : cell;
+    const point = cellCenter(waypoint);
+    if (waypoint === goal || (waypoint !== cell && nextCell[waypoint] - waypoint === step - cell)) return point;
+
+    // Describe the bend after the waypoint, relative to the direction used to approach it.
+    const after = cellCenter(nextCell[waypoint]);
+    const dx = point.x - player.x, dz = point.z - player.z;
+    const cross = dx * (after.z - point.z) - dz * (after.x - point.x);
+    if (Math.abs(cross) > 0.60 * Math.hypot(dx, dz) * TILE) {
+      point.turn = Math.sign(cross); // Negative is left, positive is right.
+      point.junction = exits[waypoint] >= 3;
+    }
+    return point;
   };
 }
