@@ -4,6 +4,7 @@ const wingColors = ['#ed973a', '#8fc4ed'];
 export const woodlandAtlas = new URL('./assets/woodland-animals.webp', import.meta.url).href;
 const frameWidth = 224;
 const frameHeight = 192;
+const frameColumns = 3;
 const species = {
   hare: { row: 0, width: 0.76, height: 0.66, stride: 12 },
   hedgehog: { row: 1, width: 0.70, height: 0.60, stride: 9 },
@@ -65,14 +66,13 @@ function makeButterfly(ellipsoid) {
   };
 }
 
-function animalPose(actor, cameraYaw) {
+function animalPose(actor) {
   const animal = species[actor.kind];
-  const side = Math.sin(actor.yaw + cameraYaw);
   return {
     row: animal.row,
-    frame: actor.resting ? 3 : Math.floor(actor.phase * animal.stride) % 3,
-    facing: side < 0 ? -1 : 1,
-    width: animal.width * (0.57 + Math.abs(side) * 0.43),
+    frame: Math.floor(actor.phase * animal.stride) % frameColumns,
+    facing: actor.facing,
+    width: animal.width,
     height: animal.height,
   };
 }
@@ -110,7 +110,7 @@ export function makeWildlifeModels(scene, shadowTemplate, atlas) {
     animals[kind] = { sprite, shadow, map };
   }
 
-  return (actors, player) => {
+  return (actors) => {
     butterfly.root.visible = false;
     for (const { sprite, shadow } of Object.values(animals)) {
       sprite.visible = false;
@@ -128,10 +128,9 @@ export function makeWildlifeModels(scene, shadowTemplate, atlas) {
       }
       if (!atlas.image?.width) continue;
       const { sprite, shadow, map } = animals[actor.kind];
-      const viewYaw = Math.atan2(actor.x - player.x, player.z - actor.z);
-      const { row, frame, facing, width, height } = animalPose(actor, viewYaw);
-      map.repeat.set(facing * 0.25, 0.5);
-      map.offset.set((frame + Number(facing < 0)) * 0.25, (1 - row) * 0.5);
+      const { row, frame, facing, width, height } = animalPose(actor);
+      map.repeat.set(facing / frameColumns, 0.5);
+      map.offset.set((frame + Number(facing < 0)) / frameColumns, (1 - row) * 0.5);
       sprite.visible = true;
       sprite.position.set(actor.x, actor.y - 0.01, actor.z);
       sprite.scale.set(width, height, 1);
@@ -149,7 +148,7 @@ function oval(ctx, color, x, y, width, height, rotation = 0) {
   ctx.fill();
 }
 
-export function drawWildlife2D(ctx, actor, center, ground, scale, cameraYaw, atlas) {
+export function drawWildlife2D(ctx, actor, center, ground, scale, atlas) {
   ctx.save();
   ctx.translate(center, ground);
   ctx.scale(scale, scale);
@@ -164,7 +163,7 @@ export function drawWildlife2D(ctx, actor, center, ground, scale, cameraYaw, atl
     }
     oval(ctx, '#433127', 0, 0, 0.019, 0.095);
   } else if (atlas.naturalWidth) {
-    const { row, frame, facing, width, height } = animalPose(actor, cameraYaw);
+    const { row, frame, facing, width, height } = animalPose(actor);
     oval(ctx, '#25201577', 0, 0, width * 0.46, 0.036);
     ctx.scale(facing, 1);
     ctx.drawImage(atlas, frame * frameWidth, row * frameHeight, frameWidth, frameHeight,

@@ -254,7 +254,7 @@ function createWebGL(container, onAssetsLoaded, wildlife) {
         const elapsed = Math.min((time - began) / loweringTime, 1);
         gate.position.y = THREE.MathUtils.lerp(from, target, 1 - (1 - elapsed) ** 3);
       }
-      drawWildlife(animate ? wildlife.active : [], player);
+      drawWildlife(animate ? wildlife.active : []);
       renderer.render(scene, camera);
     },
     project(x, z, stop) {
@@ -442,7 +442,6 @@ function createCanvasFallback(container, onAssetsLoaded, wildlife) {
           drawRiddleStone(ctx, center, ground, scale, mirrored);
           continue;
         }
-        const viewYaw = Math.atan2(actor.x - player.x, player.z - actor.z);
         if (actor.kind === 'butterfly') {
           // Clip a distant butterfly against the top of the nearer scenery, and let it show above the hedge.
           const left = Math.max(0, Math.floor(center - 0.27 * scale));
@@ -455,9 +454,9 @@ function createCanvasFallback(container, onAssetsLoaded, wildlife) {
             ctx.rect(column, 0, 1, Math.max(0, Math.min(wall, gate)));
           }
           ctx.clip();
-          drawWildlife2D(ctx, actor, center, ground, scale, viewYaw, animalAtlas);
+          drawWildlife2D(ctx, actor, center, ground, scale, animalAtlas);
           ctx.restore();
-        } else drawWildlife2D(ctx, actor, center, ground, scale, viewYaw, animalAtlas);
+        } else drawWildlife2D(ctx, actor, center, ground, scale, animalAtlas);
       }
     },
     project(x, z, stop) {

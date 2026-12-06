@@ -8,7 +8,7 @@ const flightReach = 5.35;
 const flightDuration = 6.5;
 const dipWidth = 1.18;
 const hedgeClearance = 3.25;
-const strides = { hare: 0.94, hedgehog: 1.49 };
+const crossingDurations = { hare: 1.26, hedgehog: 2.35 };
 const smoothstep = (value) => {
   const t = Math.max(0, Math.min(1, value));
   return t * t * (3 - 2 * t);
@@ -65,28 +65,15 @@ function followFlight(actor, elapsed) {
 
 function followAnimal(actor, elapsed) {
   const { x, z, acrossX, acrossZ, yaw } = actor.path;
-  const run = strides[actor.kind];
-  const turn = smoothstep((elapsed - run - actor.pause) / actor.turnTime);
-  const leaving = Math.max(0, (elapsed - run - actor.pause - actor.turnTime) / run);
+  const progress = elapsed / actor.duration;
+  const across = (2 * progress - 1) * halfWidth;
+  const envelope = Math.sin(Math.PI * progress);
   const hare = actor.kind === 'hare';
-  let reached;
-  let pace;
-  if (elapsed < run) {
-    const progress = elapsed / run;
-    reached = 1 - (1 - progress) ** 2;
-    pace = 1 - progress;
-    actor.phase = elapsed;
-  } else {
-    reached = 1 - leaving ** 2;
-    pace = leaving;
-    actor.phase = leaving * run;
-  }
-  const across = -halfWidth + reached * (halfWidth + actor.stop);
   actor.x = x + acrossX * across;
   actor.z = z + acrossZ * across;
-  actor.y = Math.abs(Math.sin(actor.phase * (hare ? 19 : 26))) * pace * (hare ? 0.08 : 0.012);
-  actor.yaw = yaw + Math.PI * turn;
-  actor.resting = elapsed >= run && leaving === 0;
+  actor.phase = elapsed;
+  actor.y = Math.abs(Math.sin(Math.PI * elapsed * (hare ? 4 : 3))) * envelope * (hare ? 0.08 : 0.012);
+  actor.yaw = yaw;
 }
 
 export function makeWildlife(random = Math.random) {
@@ -125,10 +112,10 @@ export function makeWildlife(random = Math.random) {
           actor.duration = flightDuration;
           followFlight(actor, 0);
         } else {
-          actor.pause = (kind === 'hare' ? 0.62 : 1.02) + random() * 0.52;
-          actor.turnTime = kind === 'hare' ? 0.34 : 0.46;
-          actor.stop = (random() - 0.5) * 0.50;
-          actor.duration = strides[kind] * 2 + actor.pause + actor.turnTime;
+          actor.duration = crossingDurations[kind];
+          // Keep a side profile for the entire crossing.
+          const side = path.acrossX * Math.cos(player.yaw) + path.acrossZ * Math.sin(player.yaw);
+          actor.facing = side < 0 ? -1 : 1;
           followAnimal(actor, 0);
         }
         active.push(actor);
