@@ -1,8 +1,9 @@
-import { TILE, blocked, canSee, isPath } from './maze.js';
+import { TILE, grid, blocked, canSee, isPath } from './maze.js';
 
 const crossingDepths = [3.2, 4.5, 2.55, 5.3];
 const crossingOffsets = [0, 0.53, -0.53];
 const halfWidth = 1.42;
+const hedgehogHalfWidth = 1.37;
 const clearance = 0.19;
 const flightReach = 5.35;
 const flightDuration = 17;
@@ -14,7 +15,33 @@ const smoothstep = (value) => {
   return t * t * (3 - 2 * t);
 };
 
-export function wildlifeCrossing(player, solved, random = Math.random) {
+function hasHedgehogCover(x, z, acrossX, acrossZ) {
+  return !isPath(x - acrossX, z - acrossZ) && !isPath(x + acrossX, z + acrossZ);
+}
+
+export const shelterFerns = [];
+for (const [z, row] of grid.entries()) {
+  for (const [x, open] of row.entries()) {
+    if (!open) continue;
+    for (const [acrossX, acrossZ] of [[1, 0], [0, 1]]) {
+      if (!hasHedgehogCover(x, z, acrossX, acrossZ)) continue;
+      for (const side of [-1, 1]) {
+        for (const shift of [-1, 1]) {
+          const offset = shift * 0.19;
+          const height = shift > 0 ? 0.57 : 0.50;
+          shelterFerns.push({
+            x: (x + 0.5) * TILE + acrossX * side * 1.23 + acrossZ * offset,
+            z: (z + 0.5) * TILE + acrossZ * side * 1.23 + acrossX * offset,
+            height,
+            width: height * 1.45,
+          });
+        }
+      }
+    }
+  }
+}
+
+export function wildlifeCrossing(player, solved, random = Math.random, hedgehog = false) {
   const forwardX = Math.sin(player.yaw), forwardZ = -Math.cos(player.yaw);
   const alongX = Math.abs(forwardX) > Math.abs(forwardZ);
   const direction = random() < 0.5 ? -1 : 1;
@@ -23,8 +50,8 @@ export function wildlifeCrossing(player, solved, random = Math.random) {
   for (const distance of crossingDepths) {
     const cellX = Math.floor((player.x + distance * forwardX) / TILE);
     const cellZ = Math.floor((player.z + distance * forwardZ) / TILE);
-    if (!isPath(cellX, cellZ)) continue;
-    for (const offset of crossingOffsets) {
+    if (!isPath(cellX, cellZ) || (hedgehog && !hasHedgehogCover(cellX, cellZ, acrossX, acrossZ))) continue;
+    for (const offset of hedgehog ? [0] : crossingOffsets) {
       const x = (cellX + 0.5) * TILE + (alongX ? offset : 0);
       const z = (cellZ + 0.5) * TILE + (alongX ? 0 : offset);
       const depth = (x - player.x) * forwardX + (z - player.z) * forwardZ;
@@ -80,11 +107,12 @@ function followFlight(actor, elapsed) {
 
 function followHedgehog(actor, elapsed) {
   const { x, z, acrossX, acrossZ } = actor.path;
-  const progress = elapsed / actor.duration;
-  const across = (2 * progress - 1) * halfWidth;
+  const distance = elapsed / actor.duration * hedgehogHalfWidth * 2;
+  const across = distance - hedgehogHalfWidth;
   actor.x = x + acrossX * across;
   actor.z = z + acrossZ * across;
-  actor.phase = elapsed;
+  actor.walkDistance = distance;
+  actor.opacity = smoothstep((hedgehogHalfWidth - Math.abs(across)) / 0.38);
 }
 
 export function makeWildlife(random = Math.random) {
@@ -109,7 +137,7 @@ export function makeWildlife(random = Math.random) {
 
       for (const event of events) {
         if (time < event.at) continue;
-        const path = wildlifeCrossing(player, solved, random);
+        const path = wildlifeCrossing(player, solved, random, !event.butterfly);
         if (!path) {
           event.at = time + 0.7 + random() * 0.8;
           continue;

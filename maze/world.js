@@ -1,7 +1,7 @@
 import * as THREE from './assets/three.module.js';
 import { START, route, bonuses, exit, episodeEntrances, TILE, isPath, markerPosition, gateGeometry, canSee } from './maze.js';
 import { buildLandscape, seededRandom } from './landscape.js';
-import { makeWildlife } from './wildlife.js';
+import { makeWildlife, shelterFerns } from './wildlife.js';
 import { drawWildlife2D, makeWildlifeModels, woodlandAtlas } from './wildlife-art.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -192,7 +192,7 @@ function addSky(scene) {
   scene.background = sky;
 }
 
-function createWebGL(container, onAssetsLoaded, wildlife) {
+function createWebGL(container, onAssetsLoaded, wildlife, animalAtlas) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(1.4, window.devicePixelRatio));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -221,8 +221,6 @@ function createWebGL(container, onAssetsLoaded, wildlife) {
   for (const stop of riddleStones) makeRiddleStone(scene, stop, stoneMaterial, stoneShadow, random);
   makeExit(scene);
   for (const entrance of episodeEntrances) makeEpisodeArch(scene, entrance);
-  const animalAtlas = new THREE.TextureLoader().load(woodlandAtlas);
-  animalAtlas.colorSpace = THREE.SRGBColorSpace;
   const drawWildlife = makeWildlifeModels(scene, stoneShadow, animalAtlas);
 
   let width = 0, height = 0;
@@ -292,15 +290,15 @@ function drawRiddleStone(ctx, x, y, scale, mirrored) {
   ctx.restore();
 }
 
-function createCanvasFallback(container, onAssetsLoaded, wildlife) {
+function createCanvasFallback(container, onAssetsLoaded, wildlife, animalAtlas) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   container.appendChild(canvas);
   const hedge = new Image();
   hedge.addEventListener('load', () => onAssetsLoaded?.(), { once: true });
   hedge.src = new URL('./assets/hedge.webp', import.meta.url).href;
-  const animalAtlas = new Image();
-  animalAtlas.src = woodlandAtlas;
+  const fernImage = new Image();
+  fernImage.src = new URL('./assets/fern.webp', import.meta.url).href;
   const gates = route.map((stop) => gateGeometry(stop.gate));
   let current = START;
   let horizon = 0;
@@ -423,6 +421,18 @@ function createCanvasFallback(container, onAssetsLoaded, wildlife) {
         if (center + scale < 0 || center - scale > width || ground - stoneHeight * scale > height) continue;
         objectsInView.push({ center, ground, scale, mirrored: Math.sign(stop.ox), depth });
       }
+      if (fernImage.naturalWidth) {
+        for (const fern of shelterFerns) {
+          const { depth, across } = cameraSpace(fern.x, fern.z);
+          if (depth < 0.28 || depth > 9) continue;
+          const scale = lens / depth;
+          const center = width / 2 + across * scale;
+          const ground = horizon + 1.54 * scale;
+          if (center + scale < 0 || center - scale > width || ground - fern.height * scale > height) continue;
+          if (!canSee(player.x, player.z, fern.x, fern.z, solved)) continue;
+          objectsInView.push({ fern, center, ground, scale, depth });
+        }
+      }
       if (animate) {
         for (const actor of wildlife.active) {
           const { x, z } = actor;
@@ -437,7 +447,13 @@ function createCanvasFallback(container, onAssetsLoaded, wildlife) {
         }
       }
       objectsInView.sort((first, second) => second.depth - first.depth);
-      for (const { actor, center, ground, scale, mirrored, depth } of objectsInView) {
+      for (const { actor, fern, center, ground, scale, mirrored, depth } of objectsInView) {
+        if (fern) {
+          const fernWidth = fern.width * scale;
+          const fernHeight = fern.height * scale;
+          ctx.drawImage(fernImage, center - fernWidth / 2, ground - fernHeight, fernWidth, fernHeight);
+          continue;
+        }
         if (!actor) {
           drawRiddleStone(ctx, center, ground, scale, mirrored);
           continue;
@@ -472,12 +488,14 @@ function createCanvasFallback(container, onAssetsLoaded, wildlife) {
 
 export function makeWorld(container, onAssetsLoaded) {
   const wildlife = makeWildlife();
+  const animalAtlas = new Image();
+  animalAtlas.src = woodlandAtlas;
   let world;
   try {
-    world = createWebGL(container, onAssetsLoaded, wildlife);
+    world = createWebGL(container, onAssetsLoaded, wildlife, animalAtlas);
   } catch (error) {
     container.replaceChildren();
-    world = createCanvasFallback(container, onAssetsLoaded, wildlife);
+    world = createCanvasFallback(container, onAssetsLoaded, wildlife, animalAtlas);
   }
   world.updateWildlife = wildlife.update;
   return world;

@@ -1,5 +1,6 @@
 import * as THREE from './assets/three.module.js';
 import { SIZE, TILE, grid, isPath } from './maze.js';
+import { shelterFerns } from './wildlife.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const edges = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -373,6 +374,16 @@ export function buildLandscape(scene, onLoaded, anisotropy) {
   batches(scene, leafShape, leafMaterial, litter);
 
   const plantMesh = plantGeometry();
+  for (const { x, z, height, width } of shelterFerns) {
+    const angle = random() * Math.PI;
+    const tint = choose(colors);
+    for (const spread of [0, Math.PI / 2]) {
+      species[0].items.push({
+        position: V(x, -0.027, z), scale: V(width, height, width),
+        rotation: rotationY(angle + spread), color: tint,
+      });
+    }
+  }
   for (const kind of species) {
     const map = repeatTexture(loader, kind.file, anisotropy);
     map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
