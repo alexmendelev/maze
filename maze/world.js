@@ -3,8 +3,17 @@ import { START, route, bonuses, exit, TILE, isPath, markerPosition, gateGeometry
 import { buildLandscape, seededRandom } from './landscape.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const markerHeight = (stop) => stop === exit ? 1.85 : 1.47;
+const markerHeight = (stop) => stop === exit ? 1.85 : 0.46;
 const projectVector = V(0, 0, 0);
+const riddleStones = [...route, ...bonuses];
+const stoneWidth = 0.78;
+const stoneHeight = 0.44;
+
+function fieldOfView(aspect) {
+  if (aspect >= 1) return 59;
+  const portraitFov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(24)) / aspect));
+  return THREE.MathUtils.clamp(portraitFov, 75, 96);
+}
 
 function texture(draw, size = 256) {
   const canvas = document.createElement('canvas');
@@ -58,34 +67,56 @@ function makeGate(scene, stop) {
   return gate;
 }
 
-function makeShrine(scene, stop, tint, random) {
+function makeRiddleStone(scene, stop, material, random) {
   const { x, z } = markerPosition(stop);
+  const geometry = new THREE.SphereGeometry(1, 24, 16);
+  const positions = geometry.attributes.position;
+  const colors = [];
+  const stone = new THREE.Color('#69685c');
+  const moss = new THREE.Color('#585e35');
+  const shade = new THREE.Color();
+  const phase = random() * Math.PI * 2;
+  for (let index = 0; index < positions.count; index++) {
+    const px = positions.getX(index), py = positions.getY(index), pz = positions.getZ(index);
+    const shape = 1 + 0.12 * Math.sin(px * 4 + pz * 2 + phase)
+      + 0.075 * Math.sin(py * 5 - pz * 4 + phase);
+    const texture = Math.sin(px * 11 + py * 5 + phase) * Math.sin(pz * 10 - py * 6);
+    positions.setXYZ(index,
+      (px * shape + py * 0.13) * stoneWidth / 2,
+      (py * shape + 0.60) * stoneHeight * 0.58,
+      (pz * shape + px * 0.12) * 0.31);
+    const coverage = THREE.MathUtils.clamp(0.22 + py * 0.24 + texture * 0.38, 0, 0.85);
+    shade.copy(stone).lerp(moss, coverage).multiplyScalar(0.97 + texture * 0.16);
+    colors.push(shade.r, shade.g, shade.b);
+  }
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.computeVertexNormals();
+  const rock = new THREE.Mesh(geometry, material);
+  rock.rotation.y = phase;
+  rock.position.set(x, 0, z);
+  scene.add(rock);
+}
+
+function makeExit(scene) {
+  const { x, z } = markerPosition(exit);
   const rock = new THREE.Mesh(
     new THREE.DodecahedronGeometry(1, 0),
-    new THREE.MeshStandardMaterial({ color: tint, roughness: 0.98, flatShading: true }),
+    new THREE.MeshStandardMaterial({ color: '#65714d', roughness: 0.98, flatShading: true }),
   );
-  rock.rotation.set(0.13 + random() * 0.17, random() * 2, 0.19 * (random() - 0.5));
-  if (stop === exit) {
-    rock.scale.set(0.53, 1.44, 0.48);
-    rock.position.set(x - 1.02, 1.12, z);
-    const other = rock.clone();
-    other.position.x = x + 1.02;
-    scene.add(other);
-    const arch = new THREE.Mesh(
-      new THREE.TorusGeometry(1.05, 0.15, 6, 18, Math.PI),
-      new THREE.MeshStandardMaterial({ color: '#708d61', emissive: '#8cb452', emissiveIntensity: 0.32 }),
-    );
-    arch.position.set(x, 1.80, z);
-    scene.add(arch);
-    const veil = new THREE.Sprite(new THREE.SpriteMaterial({ map: lightTexture('#ddfba9dc', '#aee57e51'), color: '#e5ffbe', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-    veil.position.set(x, 1.55, z - 0.13);
-    veil.scale.set(2.55, 3.70, 1);
-    scene.add(veil);
-  } else {
-    rock.scale.set(0.36, 0.92 + random() * 0.12, 0.32);
-    rock.position.set(x, 0.78, z);
-  }
-  scene.add(rock);
+  rock.rotation.set(0.19, 1.28, -0.04);
+  rock.scale.set(0.53, 1.44, 0.48);
+  rock.position.set(x - 1.02, 1.12, z);
+  const other = rock.clone();
+  other.position.x = x + 1.02;
+  const arch = new THREE.Mesh(
+    new THREE.TorusGeometry(1.05, 0.15, 6, 18, Math.PI),
+    new THREE.MeshStandardMaterial({ color: '#708d61', emissive: '#8cb452', emissiveIntensity: 0.32 }),
+  );
+  arch.position.set(x, 1.80, z);
+  const veil = new THREE.Sprite(new THREE.SpriteMaterial({ map: lightTexture('#ddfba9dc', '#aee57e51'), color: '#e5ffbe', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  veil.position.set(x, 1.55, z - 0.13);
+  veil.scale.set(2.55, 3.70, 1);
+  scene.add(rock, other, arch, veil);
 }
 
 function addSky(scene) {
@@ -135,9 +166,9 @@ function createWebGL(container, onAssetsLoaded) {
   const breeze = buildLandscape(scene, onAssetsLoaded, Math.min(8, renderer.capabilities.getMaxAnisotropy()));
   const gates = route.map(stop => makeGate(scene, stop));
   const random = seededRandom(33);
-  for (const stop of route.slice(1)) makeShrine(scene, stop, '#615a3d', random);
-  for (const stop of bonuses) makeShrine(scene, stop, '#635373', random);
-  makeShrine(scene, exit, '#65714d', random);
+  const stoneMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.98 });
+  for (const stop of riddleStones) makeRiddleStone(scene, stop, stoneMaterial, random);
+  makeExit(scene);
 
   let width = 0, height = 0;
   const gateMotion = [];
@@ -150,8 +181,7 @@ function createWebGL(container, onAssetsLoaded) {
         width = container.clientWidth;
         height = container.clientHeight;
         camera.aspect = width / Math.max(height, 1);
-        const portraitFov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(24)) / camera.aspect));
-        camera.fov = width < height ? THREE.MathUtils.clamp(portraitFov, 75, 96) : 59;
+        camera.fov = fieldOfView(camera.aspect);
         camera.updateProjectionMatrix();
         renderer.setSize(width, height, false);
       }
@@ -178,6 +208,30 @@ function createWebGL(container, onAssetsLoaded) {
   };
 }
 
+function drawRiddleStone(ctx, x, y, scale, mirrored) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(stoneWidth * scale * mirrored, stoneHeight * scale);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 0.57, 0.14, 0, 0, Math.PI * 2);
+  ctx.fillStyle = '#25241b88';
+  ctx.fill();
+  const surface = ctx.createLinearGradient(-0.3, -0.9, 0.25, 0);
+  surface.addColorStop(0, '#85866a');
+  surface.addColorStop(0.4, '#6a6d51');
+  surface.addColorStop(0.74, '#555343');
+  surface.addColorStop(1, '#3d382e');
+  ctx.beginPath();
+  ctx.moveTo(-0.51, -0.13);
+  ctx.bezierCurveTo(-0.47, -0.39, -0.38, -0.86, -0.16, -0.95);
+  ctx.bezierCurveTo(-0.02, -1.04, 0.05, -0.83, 0.19, -0.83);
+  ctx.bezierCurveTo(0.34, -0.79, 0.49, -0.42, 0.51, -0.20);
+  ctx.bezierCurveTo(0.46, 0.08, -0.36, 0.12, -0.51, -0.13);
+  ctx.fillStyle = surface;
+  ctx.fill();
+  ctx.restore();
+}
+
 function createCanvasFallback(container, onAssetsLoaded) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
@@ -191,6 +245,11 @@ function createCanvasFallback(container, onAssetsLoaded) {
   let width = 0;
   let height = 0;
   let lens = 0;
+  function cameraSpace(x, z) {
+    const dx = x - current.x, dz = z - current.z;
+    const sine = Math.sin(current.yaw), cosine = Math.cos(current.yaw);
+    return { depth: dx * sine - dz * cosine, across: dx * cosine + dz * sine };
+  }
   return {
     render(player, solved) {
       current = player;
@@ -200,7 +259,7 @@ function createCanvasFallback(container, onAssetsLoaded) {
         width = canvas.width = w;
         height = canvas.height = h;
       }
-      lens = width * 0.85;
+      lens = height / (2 * Math.tan(THREE.MathUtils.degToRad(fieldOfView(width / height) / 2)));
       horizon = height / 2 + Math.tan(player.pitch) * lens;
       const sky = ctx.createLinearGradient(0, 0, 0, Math.max(1, horizon));
       sky.addColorStop(0, '#243e30');
@@ -276,11 +335,24 @@ function createCanvasFallback(container, onAssetsLoaded) {
           ctx.fillRect(column, ground - 1.32 * scale + rise, 1, 0.036 * scale);
         }
       }
+      const stonesInView = [];
+      for (const stop of riddleStones) {
+        const { x, z } = markerPosition(stop);
+        const { depth, across } = cameraSpace(x, z);
+        if (depth < 0.18 || depth > 13 || !canSee(player.x, player.z, x, z, solved)) continue;
+        const scale = lens / depth;
+        const center = width / 2 + across * scale;
+        const ground = horizon + 1.54 * scale;
+        if (center + scale < 0 || center - scale > width || ground - stoneHeight * scale > height) continue;
+        stonesInView.push({ center, ground, scale, mirrored: Math.sign(stop.ox), depth });
+      }
+      stonesInView.sort((first, second) => second.depth - first.depth);
+      for (const { center, ground, scale, mirrored } of stonesInView) {
+        drawRiddleStone(ctx, center, ground, scale, mirrored);
+      }
     },
     project(x, z, stop) {
-      const dx = x - current.x, dz = z - current.z;
-      const depth = dx * Math.sin(current.yaw) - dz * Math.cos(current.yaw);
-      const across = dx * Math.cos(current.yaw) + dz * Math.sin(current.yaw);
+      const { depth, across } = cameraSpace(x, z);
       return {
         nx: 0.5 + across / depth * lens / width,
         ny: (horizon + (1.54 - markerHeight(stop)) / depth * lens) / height,

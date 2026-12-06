@@ -356,7 +356,7 @@ function bonusSuccess() {
 }
 
 function openBonus(index) {
-  if (found[index]) return;
+  if (!solved[0] || found[index]) return;
   activeBonus = index;
   bonusSelection = -1;
   openDialog(questionHTML(questions.bonuses[index], BONUS_REWARD, true));
@@ -403,7 +403,8 @@ function openHelp() {
   openDialog('<p class="riddle-kicker">' + icon('book-open') + ' מדריך</p>'
     + '<h2 id="dialog-title">איך משחקים?</h2>'
     + '<ol><li>השתמשו במקשים <bdi dir="ltr"><strong>W A S D</strong></bdi> כדי לנוע בשבילים. החצים למעלה ולמטה מזיזים אתכם קדימה ואחורה, והחצים לצדדים מסובבים אתכם.</li>'
-    + '<li>כדי להביט סביב, גררו עם העכבר או החליקו באצבע על המבוך. בטלפון נעים עם החצים שעל המסך ומתחילים בלחיצה על ״החידה הראשונה״.</li>'
+    + '<li>כדי להביט סביב, גררו עם העכבר או החליקו באצבע על המבוך. בטלפון נעים עם החצים שעל המסך.</li>'
+    + '<li>לחצו על האבן עם הסימן הזהוב בכניסה כדי לפתוח את חידת השער. בטלפון אפשר גם ללחוץ על ״החידה הראשונה״.</li>'
     + '<li>תשובה נכונה פותחת שער ומציגה חץ ליעד הבא. החץ מתעדכן כשמתקדמים או מסתובבים.</li>'
     + '<li>לחצו על הסימנים הזוהרים, או התקרבו אליהם ולחצו על <bdi dir="ltr"><strong>E</strong></bdi>. סימנים סגולים פותחים חידות בונוס שאפשר לצבור בהן נקודות נוספות.</li>'
     + '<li>פתחו את המפה כדי לראות את השבילים שכבר גיליתם. בכל משחק חדש מחכות לכם חידות אחרות.</li></ol>'
@@ -550,7 +551,7 @@ function markerButton(type, stop, index) {
 }
 
 const markerList = [
-  ...route.slice(1).map((stop, index) => markerButton('quest', stop, index + 1)),
+  ...route.map((stop, index) => markerButton('quest', stop, index)),
   ...bonuses.map((stop, index) => markerButton('bonus', stop, index)),
   markerButton('exit', exit, 0),
 ];
@@ -564,8 +565,8 @@ function activateMarker(type, index) {
 function renderMarkers() {
   nearby = [];
   for (const { stop, button, type, index } of markerList) {
-    const available = type === 'exit' || (type === 'bonus' && !found[index])
-      || (type === 'quest' && !solved[index] && solved[index - 1]);
+    const available = type === 'exit' || (type === 'bonus' && solved[0] && !found[index])
+      || (type === 'quest' && !solved[index] && (index === 0 || solved[index - 1]));
     const marker = available ? visibleMarker(world, player, stop, solved) : null;
     button.hidden = !marker;
     if (marker) {
@@ -587,7 +588,7 @@ function interact() {
   else showCaption('התקרבו לסימן זוהר', 'sparkle', 1700);
 }
 
-function updateLocation(revealRiddle = false) {
+function updateLocation() {
   const x = Math.floor(player.x / TILE), z = Math.floor(player.z / TILE);
   if (isPath(x, z)) explored.add(z * SIZE + x);
   for (const [nx, nz] of [[x - 1, z], [x + 1, z], [x, z - 1], [x, z + 1]]) {
@@ -605,9 +606,7 @@ function updateLocation(revealRiddle = false) {
       nearest = i;
     }
     if (dist < RIDDLE_REACH && !solved[i] && (i === 0 || solved[i - 1])) {
-      const newRiddle = activeRiddle !== i;
       activateRiddle(i);
-      if (newRiddle && revealRiddle && phoneLayout.matches) openRouteRiddle();
     }
   }
   let zone = route[nearest].zone;
@@ -686,7 +685,7 @@ function move(dt) {
       if (!blocked(player.x + dx, player.z, solved, PLAYER_RADIUS)) player.x += dx;
       if (!blocked(player.x, player.z + dz, solved, PLAYER_RADIUS)) player.z += dz;
       if (!prefersReducedMotion.matches) player.stride = 0.017;
-      updateLocation(true);
+      updateLocation();
     }
     sceneDirty = true;
   } else if (player.stride) {

@@ -8,7 +8,7 @@ export const RIDDLE_REACH = 1.72;
 
 export const route = [
   {
-    x: 8, z: 14, ox: -1.05, oz: -1.04, zone: 'גן הלחישות',
+    x: 8, z: 14, ox: -0.88, oz: -1.04, zone: 'גן הלחישות',
     gate: [8, 13, 8, 12],
   },
   {
@@ -26,7 +26,7 @@ export const route = [
 ];
 
 export const bonuses = [
-  { x: 8, z: 14, ox: 1.10, oz: -1.58 },
+  { x: 8, z: 11, ox: 0.91, oz: 0.45 },
   { x: 11, z: 10, ox: 0.77, oz: -1.07 },
   { x: 2, z: 10, ox: -1.1, oz: 0.96 },
   { x: 9, z: 3, ox: -0.8, oz: -1.12 },
