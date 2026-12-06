@@ -1,5 +1,6 @@
-import { SIZE, TILE, START, REWARD, BONUS_REWARD, PLAYER_RADIUS, RIDDLE_REACH, route, bonuses, exit, episodeEntrances, isPath, markerPosition, blocked, canSee, pathTo } from './maze.js';
+import { SIZE, TILE, START, REWARD, BONUS_REWARD, PLAYER_RADIUS, RIDDLE_REACH, route, bonuses, exit, episodeEntrances, isPath, markerPosition, blocked, canSee } from './maze.js';
 import { makeWorld, visibleMarker } from './world.js';
+import { createRouteGuide } from './route-guide.js';
 import { dealRiddles, restoreRiddles, questionsFor } from './riddles.js';
 import { adventureScore, episodeComplete, episodes, leaderboard, newRunId, readSave, saveKey } from './adventure.js';
 
@@ -70,8 +71,7 @@ let mapTime = 0;
 let messageUntil = 0;
 let activeTip = '';
 let pointer = null;
-let guideDestination = null;
-let nextWaypoint = null;
+const routeGuide = createRouteGuide();
 let guideInstruction = '';
 let previousScore;
 let scoreGainTimer;
@@ -199,42 +199,14 @@ function showCaption(text, symbol = 'sparkle', time = 0) {
 }
 
 function updateGuidance() {
-  const next = solved.indexOf(false);
-  const destination = finished || next === 0 ? null : next === -1 ? exit : route[next];
-  if (destination !== guideDestination) {
-    guideDestination = destination;
-    nextWaypoint = destination ? pathTo(destination, solved) : null;
-  }
-
-  const atRiddle = destination && next !== -1
-    && Math.hypot(player.x - (destination.x + 0.5) * TILE, player.z - (destination.z + 0.5) * TILE) < RIDDLE_REACH;
-  const atExit = destination === exit && Math.floor(player.x / TILE) === exit.x && Math.floor(player.z / TILE) === exit.z;
-  const point = atRiddle ? null : atExit ? markerPosition(exit) : nextWaypoint?.(player);
+  const guidance = routeGuide(player, solved, finished);
   const result = $('.direction', panel);
-  guideInstruction = '';
-  guide.hidden = !point;
-  if (result) result.hidden = !point;
-  if (!point) return;
+  guideInstruction = guidance?.instruction ?? '';
+  guide.hidden = !guidance;
+  if (result) result.hidden = !guidance;
+  if (!guidance) return;
 
-  const dx = point.x - player.x, dz = point.z - player.z;
-  const relative = Math.atan2(dx, -dz) - player.yaw;
-  const degrees = Math.atan2(Math.sin(relative), Math.cos(relative)) * 180 / Math.PI;
-  const angle = Math.abs(degrees);
-  const distance = Math.hypot(dx, dz);
-  const forwardX = player.x + Math.sin(player.yaw) * distance;
-  const forwardZ = player.z - Math.cos(player.yaw) * distance;
-  const straightIsClear = angle < 27 && !blocked(forwardX, forwardZ, solved, PLAYER_RADIUS)
-    && canSee(player.x, player.z, forwardX, forwardZ, solved, PLAYER_RADIUS);
-  let arrow = 'arrow-up';
-  if (straightIsClear && point.turn) {
-    const left = point.turn < 0;
-    const place = point.junction ? 'הצומת' : 'הפנייה';
-    guideInstruction = 'ישר עד ' + place + ', ואז ' + (left ? 'שמאלה' : 'ימינה');
-    arrow = left ? 'arrow-elbow-up-left' : 'arrow-elbow-up-right';
-  } else if (straightIsClear) guideInstruction = 'המשיכו ישר';
-  else if (angle >= 150) guideInstruction = 'הסתובבו לאחור';
-  else if (angle < 62) guideInstruction = degrees < 0 ? 'פנו מעט שמאלה' : 'פנו מעט ימינה';
-  else guideInstruction = degrees < 0 ? 'פנו שמאלה' : 'פנו ימינה';
+  const { degrees, arrow, destination } = guidance;
   const rotation = degrees.toFixed(1) + 'deg';
   $('i', guide).className = 'ph ph-' + arrow;
   guide.style.setProperty('--route-angle', rotation);
@@ -243,7 +215,7 @@ function updateGuidance() {
     result.style.setProperty('--route-angle', rotation);
     const title = $('strong', result);
     const detail = $('span', result);
-    const text = next === -1 ? 'עקבו אחר החץ עד ליציאה.' : 'עקבו אחר החץ אל החידה הבאה.';
+    const text = destination === exit ? 'עקבו אחר החץ עד ליציאה.' : 'עקבו אחר החץ אל החידה הבאה.';
     if (title.textContent !== guideInstruction) title.textContent = guideInstruction;
     if (detail.textContent !== text) detail.textContent = text;
   }
