@@ -1,0 +1,30 @@
+.episode-progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 2px 8px;
+  color: #ffe2a1;
+  font-size: 14px;
+  font-weight: 750;
+}
+.episode-progress a,
+.episode-tally {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid #dcbf7466;
+  border-radius: 9px;
+  background: #182623;
+  color: inherit;
+}
+.episode-progress a { text-decoration: none; }
+.episode-progress a:hover { background: #304039; }
+.episode-tally { flex-direction: column; align-items: start; justify-content: center; gap: 2px; line-height: 1.13; }
+.episode-award { color: #f4dea6; font-size: 12px; }
+@media (max-width: 720px) {
+  .brook-adventure { grid-template-rows: auto auto minmax(0, 1fr); }
+  .episode-progress { padding-bottom: 5px; }
+}

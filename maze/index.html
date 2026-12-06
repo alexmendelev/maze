@@ -17,7 +17,6 @@
         <span><strong>יער הפלאים</strong><small>מבוך קסום</small></span>
       </a>
       <div class="header-tools">
-        <div class="score" aria-live="polite"><i class="ph ph-sparkle" aria-hidden="true"></i><strong id="score">0</strong><span id="score-unit">נקודות</span></div>
         <button class="icon-button" type="button" id="sound" title="הפעלת צליל" aria-label="הפעלת צליל" aria-pressed="false"><i class="ph ph-speaker-slash" aria-hidden="true"></i></button>
         <button class="icon-button fullscreen" type="button" id="fullscreen" title="מסך מלא" aria-label="מסך מלא"><i class="ph ph-corners-out" aria-hidden="true"></i></button>
         <button class="icon-button mobile-help" type="button" id="mobile-help" aria-label="איך משחקים?"><i class="ph ph-question" aria-hidden="true"></i></button>
@@ -49,6 +48,15 @@
         </div>
         <button class="mobile-riddle" id="mobile-riddle" type="button" aria-haspopup="dialog" aria-controls="dialog" data-first><i class="ph ph-diamond" aria-hidden="true"></i><span>החידה הראשונה</span></button>
         <div class="view-caption" id="view-caption"><i class="ph ph-lock-key" aria-hidden="true"></i><span>פתרו את החידה כדי לפתוח את השער</span></div>
+
+        <div class="score-hud">
+          <button class="score-trigger" id="scoreboard" type="button" aria-haspopup="dialog" aria-controls="dialog" title="טבלת המובילים">
+            <i class="ph ph-trophy" aria-hidden="true"></i>
+            <span class="score-readout"><span><strong id="score">0</strong> <span id="score-unit">נקודות</span></span><span id="score-place">מקום 5</span></span>
+          </button>
+          <span class="score-gain" id="score-gain" dir="ltr" aria-hidden="true" hidden></span>
+        </div>
+        <span id="score-announcement" class="sr-only" role="status"></span>
 
         <div class="touch-controls" dir="ltr" aria-label="כפתורי שליטה על המסך">
           <button data-key="ArrowLeft" aria-label="פנייה שמאלה"><i class="ph ph-arrow-u-up-left"></i></button>

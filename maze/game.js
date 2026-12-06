@@ -1,6 +1,7 @@
-import { SIZE, TILE, START, REWARD, BONUS_REWARD, PLAYER_RADIUS, RIDDLE_REACH, route, bonuses, exit, isPath, markerPosition, blocked, canSee, pathTo } from './maze.js';
+import { SIZE, TILE, START, REWARD, BONUS_REWARD, PLAYER_RADIUS, RIDDLE_REACH, route, bonuses, exit, episodeEntrances, isPath, markerPosition, blocked, canSee, pathTo } from './maze.js';
 import { makeWorld, visibleMarker } from './world.js';
 import { dealRiddles, restoreRiddles, questionsFor } from './riddles.js';
+import { adventureScore, episodeComplete, episodes, leaderboard, newRunId, readSave, saveKey } from './adventure.js';
 
 const $ = (selector, parent = document) => parent.querySelector(selector);
 const view = $('#view');
@@ -16,7 +17,8 @@ const markers = $('#world-markers');
 const mapPanel = $('#map-panel');
 const atlas = $('#map');
 const mapCtx = atlas.getContext('2d');
-const saveKey = 'forest-of-wonders-v1';
+const scoreboard = $('#scoreboard');
+const scoreGain = $('#score-gain');
 const letters = ['א', 'ב', 'ג', 'ד'];
 const keys = new Set();
 const moveKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
@@ -27,15 +29,8 @@ const prefersReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const stackedLayout = matchMedia('(max-width: 780px)');
 const phoneLayout = matchMedia('(max-width: 620px), (pointer: coarse) and (max-height: 540px)');
 
-function readSave() {
-  try {
-    return JSON.parse(localStorage.getItem(saveKey)) || {};
-  } catch {
-    return {};
-  }
-}
-
 const saved = readSave();
+let runId = saved.runId || newRunId();
 const solved = route.map((_, index) => saved.solved?.[index] === true);
 const found = bonuses.map((_, index) => saved.found?.[index] === true);
 const explored = new Set(Array.isArray(saved.explored) ? saved.explored : []);
@@ -49,6 +44,8 @@ if (!solved[0]) {
   player.pitch = START.pitch;
 }
 let finished = saved.finished === true && solved.every(Boolean);
+const showWelcome = saved.started !== true && !hasMoved && !solved.some(Boolean) && !found.some(Boolean);
+let started = !showWelcome;
 let soundEnabled = saved.sound === true;
 let audio;
 let activeRiddle = -1;
@@ -75,6 +72,8 @@ let pointer = null;
 let guideDestination = null;
 let nextWaypoint = null;
 let guideInstruction = '';
+let previousScore;
+let scoreGainTimer;
 
 function announce(text) {
   $('#announcement').textContent = text;
@@ -83,7 +82,7 @@ function announce(text) {
 function save() {
   try {
     const { x, z, yaw, pitch } = player;
-    localStorage.setItem(saveKey, JSON.stringify({ solved, found, explored: [...explored], player: { x, z, yaw, pitch }, finished, sound: soundEnabled, riddleDeal }));
+    localStorage.setItem(saveKey, JSON.stringify({ solved, found, explored: [...explored], player: { x, z, yaw, pitch }, finished, sound: soundEnabled, riddleDeal, runId, started }));
   } catch {
     // The current trip stays playable if browser storage is unavailable.
   }
@@ -94,7 +93,7 @@ function scoreWord(value) {
 }
 
 function getScore() {
-  return solved.filter(Boolean).length * REWARD + found.filter(Boolean).length * BONUS_REWARD;
+  return adventureScore(solved, found, runId);
 }
 
 function updateProgress() {
@@ -102,6 +101,19 @@ function updateProgress() {
   const score = getScore();
   $('#score').textContent = score;
   $('#score-unit').textContent = scoreWord(score);
+  const { place } = leaderboard(score);
+  $('#score-place').textContent = 'מקום ' + place;
+  scoreboard.setAttribute('aria-label', score + ' ' + scoreWord(score) + ', מקום ' + place + ', פתיחת טבלת המובילים');
+  if (previousScore !== undefined && score !== previousScore) {
+    clearTimeout(scoreGainTimer);
+    scoreGain.hidden = score < previousScore;
+    if (score > previousScore) {
+      scoreGain.textContent = '+' + (score - previousScore);
+      scoreGainTimer = setTimeout(() => { scoreGain.hidden = true; }, 1600);
+      $('#score-announcement').textContent = 'יש לכם ' + score + ' נקודות. אתם במקום ' + place + '.';
+    } else $('#score-announcement').textContent = '';
+  }
+  previousScore = score;
   const progress = count + ' מתוך ' + route.length + ' סמלי דרך';
   $('#progress-count').textContent = progress;
   $('#mobile-progress').textContent = progress;
@@ -121,6 +133,8 @@ function reset() {
   questions = questionsFor(riddleDeal);
   for (const { button, type, index } of markerList) button.setAttribute('aria-label', markerLabel(type, index));
   Object.assign(player, START, { stride: 0 });
+  runId = newRunId();
+  started = true;
   finished = false;
   activeRiddle = -1;
   activeBonus = -1;
@@ -136,6 +150,7 @@ function reset() {
   refreshUntil = performance.now() + 900;
   sceneDirty = true;
   save();
+  openLeaderboard(true);
 }
 
 function questionHTML(riddle, reward, bonus) {
@@ -192,7 +207,8 @@ function updateGuidance() {
 
   const atRiddle = destination && next !== -1
     && Math.hypot(player.x - (destination.x + 0.5) * TILE, player.z - (destination.z + 0.5) * TILE) < RIDDLE_REACH;
-  const point = atRiddle ? null : nextWaypoint?.(player);
+  const atExit = destination === exit && Math.floor(player.x / TILE) === exit.x && Math.floor(player.z / TILE) === exit.z;
+  const point = atRiddle ? null : atExit ? markerPosition(exit) : nextWaypoint?.(player);
   const result = $('.direction', panel);
   guideInstruction = '';
   guide.hidden = !point;
@@ -223,7 +239,7 @@ function updateCaption() {
   let text = 'מצאו את היציאה מהמבוך הקסום';
   let symbol = 'sparkle';
   if (finished) {
-    text = 'מצאתם את היציאה!'; symbol = 'flag-pennant';
+    text = 'עברו לנחל או לקרחת האוצר'; symbol = 'flag-pennant';
   } else if (!solved[0]) {
     text = 'פתרו את החידה כדי לפתוח את השער';
     symbol = 'lock-key';
@@ -309,7 +325,7 @@ dialogContent.addEventListener('click', (event) => {
   } else if (event.target.closest('[data-submit]')) {
     verifyAnswer(true);
   } else if (event.target.closest('[data-restart]')) {
-    dialogContent.innerHTML = '<h2 id="dialog-title">להתחיל מחדש?</h2><p class="riddle-prompt">במשחק החדש יופיעו חידות אחרות. הניקוד וההתקדמות מהמשחק הזה יימחקו.</p>'
+    dialogContent.innerHTML = '<h2 id="dialog-title">להתחיל מחדש?</h2><p class="riddle-prompt">במשחק החדש יופיעו חידות אחרות. הניקוד וההתקדמות בהרפתקה הזו יתחילו מחדש.</p>'
       + '<div class="dialog-actions"><button type="button" class="secondary" data-close>להמשיך במשחק</button><button type="button" class="secondary" data-confirm-restart>להתחיל מחדש</button></div>';
     dialogContent.querySelector('[data-close]').focus();
   } else if (event.target.closest('[data-confirm-restart]')) {
@@ -362,14 +378,38 @@ function openBonus(index) {
   openDialog(questionHTML(questions.bonuses[index], BONUS_REWARD, true));
 }
 
-function openVictory() {
+function openLeaderboard(welcome = false) {
   const score = getScore();
-  openDialog('<span class="section-icon">' + icon('flag-pennant') + '</span>'
-    + '<h2 id="dialog-title">יצאתם מהיער!</h2><p class="riddle-prompt">פתרתם את כל חידות הדרך. שער הקסם פתוח!</p>'
-    + '<p class="complete-score">' + icon('sparkle') + ' ' + score + ' ' + scoreWord(score) + '</p>'
-    + '<p class="riddle-prompt">סודות היער: ' + found.filter(Boolean).length + ' מתוך ' + bonuses.length + '</p>'
-    + '<button class="primary dialog-action" type="button" data-close>להמשיך לטייל</button>'
-    + '<div class="dialog-actions"><button type="button" class="secondary" data-restart>לשחק שוב</button></div>');
+  const { standings, place } = leaderboard(score);
+  const rows = standings.map((entry, index) => {
+    return '<li' + (entry.player ? ' class="leaderboard-player"' : '') + '>'
+      + '<span class="standing-place">' + (index + 1) + '</span><strong>' + entry.name + '</strong>'
+      + '<span class="standing-score">' + entry.score + '</span></li>';
+  }).join('');
+  openDialog('<div class="leaderboard"><p class="riddle-kicker">' + icon('trophy') + ' טבלת המובילים לדוגמה</p>'
+    + '<h2 id="dialog-title">' + (welcome ? 'ההרפתקה מתחילה' : 'טבלת המובילים') + '</h2>'
+    + '<p class="leaderboard-summary"><strong>' + score + ' ' + scoreWord(score) + '</strong><span>מקום ' + place + '</span></p>'
+    + '<ol class="leaderboard-list" aria-label="דירוג לפי ניקוד">' + rows + '</ol>'
+    + '<p class="leaderboard-note">' + (welcome
+      ? 'פתרו חידות, צברו נקודות ונסו לעקוף את דמויות היער.'
+      : 'אתם מתחרים מול דמויות מהיער עם ניקוד קבוע.') + '</p>'
+    + '<button class="primary" type="button" data-close autofocus>' + (welcome ? 'נכנסים ליער' : 'חזרה למשחק') + '</button></div>');
+}
+
+function openClearing() {
+  const score = getScore();
+  const paths = episodes.map(episode => {
+    const completed = episodeComplete(episode, runId);
+    return '<a class="clearing-path" href="' + episode.path + '"><img src="' + episode.image + '" alt="">'
+      + '<span class="clearing-path-content"><span class="clearing-path-title">' + icon(episode.icon) + episode.title + '</span>'
+      + '<span class="clearing-path-description">' + episode.description + '</span>'
+      + '<span class="clearing-path-reward">' + (completed ? 'הושלם · ' : '+') + episode.reward + ' נקודות</span></span></a>';
+  }).join('');
+  openDialog('<div class="clearing-choice"><p class="riddle-kicker">' + icon('flag-pennant') + ' יצאתם מהמבוך</p>'
+    + '<h2 id="dialog-title">קרחת השבילים</h2>'
+    + '<p class="leaderboard-summary"><strong>' + score + ' ' + scoreWord(score) + '</strong><span>מקום ' + leaderboard(score).place + '</span></p>'
+    + '<div class="clearing-paths">' + paths + '</div>'
+    + '<button class="secondary" type="button" data-close>להמשיך לטייל ביער</button></div>');
 }
 
 function reachExit() {
@@ -378,6 +418,11 @@ function reachExit() {
     return;
   }
   if (!finished) {
+    const end = markerPosition(exit);
+    if (Math.hypot(player.x - end.x, player.z - end.z) > 1.86) {
+      showCaption('התקרבו לשער כדי להגיע לקרחת השבילים', 'flag-pennant', 2100);
+      return;
+    }
     finished = true;
     updateGuidance();
     updateProgress();
@@ -385,7 +430,7 @@ function reachExit() {
     chime([523.25, 659.25, 783.99, 987.77, 1046.5]);
     save();
   }
-  openVictory();
+  openClearing();
 }
 
 $('#dialog-close').addEventListener('click', closeDialog);
@@ -395,6 +440,7 @@ dialog.addEventListener('cancel', (event) => {
 });
 dialog.addEventListener('click', (event) => { if (event.target === dialog) closeDialog(); });
 mobileRiddle.addEventListener('click', openRouteRiddle);
+scoreboard.addEventListener('click', () => openLeaderboard());
 phoneLayout.addEventListener('change', () => {
   if (!phoneLayout.matches && panel.parentElement === dialogContent) closeDialog();
 });
@@ -406,6 +452,7 @@ function openHelp() {
     + '<li>כדי להביט סביב, גררו עם העכבר או החליקו באצבע על המבוך. בטלפון נעים עם החצים שעל המסך.</li>'
     + '<li>לחצו על האבן עם הסימן הזהוב בכניסה כדי לפתוח את חידת השער. בטלפון אפשר גם ללחוץ על ״החידה הראשונה״.</li>'
     + '<li>תשובה נכונה פותחת שער ומציגה חץ ליעד הבא. החץ מתעדכן כשמתקדמים או מסתובבים.</li>'
+    + '<li>לחצו על הניקוד כדי לראות את המקום שלכם. אחרי השער האחרון תוכלו להמשיך לנחל ולקרחת האוצר.</li>'
     + '<li>לחצו על הסימנים הזוהרים, או התקרבו אליהם ולחצו על <bdi dir="ltr"><strong>E</strong></bdi>. סימנים סגולים פותחים חידות בונוס שאפשר לצבור בהן נקודות נוספות.</li>'
     + '<li>פתחו את המפה כדי לראות את השבילים שכבר גיליתם. בכל משחק חדש מחכות לכם חידות אחרות.</li></ol>'
     + '<div class="dialog-actions"><button type="button" class="secondary" data-close>לחזור למבוך</button><button type="button" class="secondary" data-restart>להתחיל מחדש</button></div>');
@@ -533,6 +580,7 @@ function updateCompass() {
 
 function markerLabel(type, index) {
   if (type === 'exit') return 'יציאה — ' + exit.title;
+  if (type === 'portal') return episodes[index].title;
   if (type === 'bonus') return 'סמל בונוס — ' + questions.bonuses[index].title;
   return 'סמל דרך — ' + questions.route[index].title;
 }
@@ -543,8 +591,11 @@ function markerButton(type, stop, index) {
   button.className = 'world-marker ' + type;
   button.hidden = true;
   button.setAttribute('aria-label', markerLabel(type, index));
-  const label = type === 'bonus' ? '<span aria-hidden="true" class="marker-label">סמל בונוס</span>' : '';
-  button.innerHTML = icon(type === 'bonus' ? 'star-four' : type === 'exit' ? 'flag-pennant' : 'diamond') + label;
+  const label = type === 'bonus' ? '<span aria-hidden="true" class="marker-label">סמל בונוס</span>'
+    : type === 'portal' ? '<span aria-hidden="true" class="portal-label">' + episodes[index].title + '</span>' : '';
+  const symbol = type === 'portal' ? episodes[index].icon
+    : type === 'exit' ? 'flag-pennant' : type === 'bonus' ? 'star-four' : 'diamond';
+  button.innerHTML = icon(symbol) + label;
   button.addEventListener('click', () => activateMarker(type, index));
   markers.append(button);
   return { button, stop, type, index };
@@ -554,11 +605,17 @@ const markerList = [
   ...route.map((stop, index) => markerButton('quest', stop, index)),
   ...bonuses.map((stop, index) => markerButton('bonus', stop, index)),
   markerButton('exit', exit, 0),
+  ...episodeEntrances.map((stop, index) => markerButton('portal', stop, index)),
 ];
 
 function activateMarker(type, index) {
   if (type === 'bonus') openBonus(index);
   else if (type === 'exit') reachExit();
+  else if (type === 'portal') {
+    if (!finished) return;
+    save();
+    window.location.assign(episodes[index].path);
+  }
   else activateRiddle(index, true);
 }
 
@@ -566,6 +623,7 @@ function renderMarkers() {
   nearby = [];
   for (const { stop, button, type, index } of markerList) {
     const available = type === 'exit' || (type === 'bonus' && solved[0] && !found[index])
+      || (type === 'portal' && finished)
       || (type === 'quest' && !solved[index] && (index === 0 || solved[index - 1]));
     const marker = available ? visibleMarker(world, player, stop, solved) : null;
     button.hidden = !marker;
@@ -613,7 +671,7 @@ function updateLocation() {
   if (z <= 4 && x >= 10) zone = 'שער היער';
   if ($('#location').textContent !== zone) $('#location').textContent = zone;
   const end = markerPosition(exit);
-  if (!finished && Math.hypot(player.x - end.x, player.z - end.z) < 1.86) reachExit();
+  if (!finished && player.z < end.z + 0.25 && Math.hypot(player.x - end.x, player.z - end.z) < 1.4) reachExit();
 }
 
 document.addEventListener('keydown', (event) => {
@@ -635,6 +693,10 @@ document.addEventListener('keydown', (event) => {
 document.addEventListener('keyup', event => keys.delete(event.code));
 window.addEventListener('blur', () => { keys.clear(); pointer = null; save(); });
 window.addEventListener('pagehide', save);
+window.addEventListener('pageshow', (event) => {
+  updateProgress();
+  if (event.persisted && $('.clearing-choice', dialogContent)) openClearing();
+});
 new ResizeObserver(() => { sceneDirty = true; }).observe(view);
 prefersReducedMotion.addEventListener('change', () => { sceneDirty = true; });
 
@@ -730,5 +792,11 @@ const nextRiddle = solved.findIndex(value => !value);
 activateRiddle(nextRiddle < 0 ? route.length - 1 : Math.max(0, nextRiddle - 1));
 updateLocation();
 updateCompass();
+if (finished && new URLSearchParams(window.location?.search).get('trail') === 'clearing') {
+  openClearing();
+} else if (showWelcome) {
+  started = true;
+  openLeaderboard(true);
+}
 save();
 requestAnimationFrame(frame);

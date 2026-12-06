@@ -1,9 +1,9 @@
 import * as THREE from './assets/three.module.js';
-import { START, route, bonuses, exit, TILE, isPath, markerPosition, gateGeometry, canSee } from './maze.js';
+import { START, route, bonuses, exit, episodeEntrances, TILE, isPath, markerPosition, gateGeometry, canSee } from './maze.js';
 import { buildLandscape, seededRandom } from './landscape.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const markerHeight = (stop) => stop === exit ? 1.85 : 0.46;
+const markerHeight = (stop) => stop.height ?? (stop === exit ? 1.85 : 0.46);
 const projectVector = V(0, 0, 0);
 const riddleStones = [...route, ...bonuses];
 const stoneWidth = 0.78;
@@ -144,6 +144,29 @@ function makeExit(scene) {
   scene.add(rock, other, arch, veil);
 }
 
+function makeEpisodeArch(scene, entrance) {
+  const { x, z } = markerPosition(entrance);
+  const material = new THREE.MeshStandardMaterial({
+    color: entrance.color, roughness: 0.82, emissive: entrance.color, emissiveIntensity: 0.24,
+  });
+  const arch = new THREE.Mesh(new THREE.TorusGeometry(0.60, 0.087, 7, 24, Math.PI), material);
+  arch.position.set(x, 1.03, z);
+  scene.add(arch);
+  const pillar = new THREE.CylinderGeometry(0.094, 0.14, 1.06, 7);
+  for (const offset of [-0.60, 0.60]) {
+    const post = new THREE.Mesh(pillar, material);
+    post.position.set(x + offset, 0.51, z);
+    scene.add(post);
+  }
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: lightTexture('#ffffffad', '#ffffff66'), color: entrance.color,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  }));
+  glow.position.set(x, 1.02, z + 0.03);
+  glow.scale.set(1.24, 1.94, 1);
+  scene.add(glow);
+}
+
 function addSky(scene) {
   const size = 512;
   const sky = texture((ctx) => {
@@ -195,6 +218,7 @@ function createWebGL(container, onAssetsLoaded) {
   const stoneShadow = makeStoneShadow();
   for (const stop of riddleStones) makeRiddleStone(scene, stop, stoneMaterial, stoneShadow, random);
   makeExit(scene);
+  for (const entrance of episodeEntrances) makeEpisodeArch(scene, entrance);
 
   let width = 0, height = 0;
   const gateMotion = [];

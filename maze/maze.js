@@ -32,6 +32,10 @@ export const bonuses = [
   { x: 9, z: 3, ox: -0.8, oz: -1.12 },
 ];
 export const exit = { x: 12, z: 2, ox: 0, oz: -1.16, title: 'היציאה מהיער' };
+export const episodeEntrances = [
+  { x: 12, z: 1, ox: -0.88, oz: -0.48, height: 1.34, color: '#9edfe4' },
+  { x: 12, z: 1, ox: 0.88, oz: -0.48, height: 1.34, color: '#e2bdff' },
+];
 
 export const grid = Array.from({ length: SIZE }, () => Array(SIZE).fill(false));
 const paths = [
@@ -45,6 +49,7 @@ const paths = [
   [[9, 5], [9, 3], [8, 3], [8, 2], [10, 2], [10, 1]],
   [[12, 5], [14, 5], [14, 7], [12, 7]],
   [[12, 3], [14, 3], [14, 2], [15, 2]],
+  [[12, 2], [12, 1]],
 ];
 for (const path of paths) {
   for (let i = 1; i < path.length; i++) {
